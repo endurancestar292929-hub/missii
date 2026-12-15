@@ -199,6 +199,8 @@ function fresh(){return{v:3,who:'ruslan',room:null,share:false,partner:null,ofil
  chat:[{r:'b',t:'На связи Диспетчер. Заданий пока не дам: сначала познакомимся, чтобы миссии были про твою жизнь.\n\nНачнём: какие у тебя цели на ближайший месяц? Здоровье, деньги, работа, новые места, привычки — что угодно.'}]}}
 let S=fresh();
 try{const o=JSON.parse(localStorage.getItem('msk3')||'null');if(o&&o.v===3)S=Object.assign(fresh(),o)}catch(e){}
+const DEF_PRESETS=[{n:'Кофе',a:250},{n:'Продукты',a:1500},{n:'Такси',a:500},{n:'Доставка',a:1000},{n:'Кафе',a:1200},{n:'Метро',a:70}];
+if(!S.wallet.presets)S.wallet.presets=DEF_PRESETS.map(x=>({...x}));if(S.wallet.budget===undefined)S.wallet.budget=null;
 for(const q of S.quests){if(!q.owner)q.owner=S.who||'ruslan';if(!q.upd)q.upd=q.ts||Date.now()}
 const PL={ruslan:{n:'Руслан',c:'#3d8bff',l:'Р'},dariya:{n:'Дария',c:'#ff2d8a',l:'Д'},pair:{n:'Вдвоём',c:'#ffd84c',l:'♥'}};
 const ME=()=>S.who||'ruslan',PARTNER=()=>ME()==='ruslan'?'dariya':'ruslan',paired=()=>!!S.room;
@@ -423,13 +425,18 @@ const lastDone=q=>q.log&&q.log.length?new Date(q.log[q.log.length-1]):null;
 function doneNow(q){const l=lastDone(q);if(!l)return false;if(q.repeat==='daily')return today(l)===today();if(q.repeat==='weekly')return weekKey(l)===weekKey();return false}
 function streak(){const set=new Set(S.days);let n=0;const d=new Date();if(!set.has(today()))d.setDate(d.getDate()-1);while(set.has(today(d))){n++;d.setDate(d.getDate()-1)}return n}
 const balance=()=>S.wallet.start==null?null:S.wallet.start+S.wallet.log.reduce((s,x)=>s+x.a,0);
+const weekSpent=()=>{const w=weekKey();return -S.wallet.log.filter(x=>x.a<0&&weekKey(new Date(x.ts))===w).reduce((s,x)=>s+x.a,0)};
+let qsEdit=false;
+function addSpend(a,n){S.wallet.log.push({a:-Math.abs(a),n,ts:Date.now()});S.wallet.log=S.wallet.log.slice(-500);
+ const p=S.wallet.presets.find(x=>x.n.toLowerCase()===String(n||'').toLowerCase());if(p)p.a=Math.abs(a);else if(n&&S.wallet.presets.length<10)S.wallet.presets.push({n:n.slice(0,20),a:Math.abs(a)});
+ save();const bd=S.wallet.budget;toast(`−${rub(a)} · ${n||'Расход'}`+(bd?` · на неделю осталось ${rub(Math.max(0,bd-weekSpent()))}`:''));if(bd&&weekSpent()>bd)setTimeout(()=>toast('Недельный бюджет превышен!'),2900)}
 const monthSum=sign=>{const m=today().slice(0,7);return S.wallet.log.filter(x=>today(new Date(x.ts)).slice(0,7)===m&&Math.sign(x.a)===sign).reduce((s,x)=>s+x.a,0)};
 const qDist=q=>gpsPos&&q.lat!=null?dist(gpsPos,[q.lon,q.lat]):null;
 const NEAR=250;
 
 function hud(){const L=lvlOf(xpFor(ME()));const stb=document.querySelector('#tabs [data-t=stats]');if(stb)stb.textContent=paired()?'РУСЛАН & ДАРИЯ':'СТАТЫ';$('#lvl').textContent=L.l;$('#xpb').style.width=Math.round(L.cur/L.need*100)+'%';
  const s=streak();$('#xpt').textContent=s?`СЕРИЯ ${s}`:'';
- const b=balance();$('#wal').textContent=b==null?'Кошелёк':rub(b);
+ const b=balance();$('#wal').textContent=b!=null?rub(b):S.wallet.budget?'Осталось '+rub(Math.max(0,S.wallet.budget-weekSpent())):'Кошелёк';
  const show=!$('#sheet').classList.contains('open')&&!mode&&(!gpsPos||!S.quests.some(q=>q.status==='active'));
  $('#start').style.display=show?'block':'none';
  $('#gpsB').style.display=gpsWatch!=null?'none':'';
@@ -509,12 +516,17 @@ function renderStats(){const myS=statsFor(ME()),L=lvlOf(xpFor(ME())),done=S.ques
  $('#shBody').innerHTML=`${paired()?duoHTML():''}<div class="big"><div><b>${L.l}</b><span>уровень</span></div><div><b>${done}</b><span>выполнений</span></div><div><b>${streak()}</b><span>дней подряд</span></div><div><b>${xpFor(ME())}</b><span>всего опыта</span></div><div><b>${S.rev.length}</b><span>кварталов открыто</span></div><div><b>${(S.walked/1000).toFixed(1).replace('.',',')}</b><span>км пройдено</span></div></div>
  <h4>${paired()?'Мои навыки':'Навыки'}</h4>${Object.entries(CATS).map(([k,c])=>{const v=myS[k]||0;return`<div class="stat"><div class="top">${c.n}<span>ур. ${Math.floor(v/10)+1} · ${v} очк.</span></div><div class="bar2"><i style="width:${Math.min(100,v/mx*100)}%;background:${c.c}"></i></div></div>`}).join('')}
  <h4 id="wallet">Кошелёк</h4>
- ${b==null?`<p class="note">Укажи, сколько у тебя сейчас денег. Дальше записывай доходы и расходы, и баланс будет виден наверху.</p><div class="two" style="margin-top:8px"><input id="wS" inputmode="decimal" placeholder="Сумма, ₽"><button class="btn t" data-wstart="1">Сохранить</button></div>`:
+ <label>Быстрые траты — нажми, и трата записана</label>
+ <div class="chips" style="flex-wrap:wrap;overflow:visible">${S.wallet.presets.map((p,i)=>`<button data-qs="${i}" style="${qsEdit?'border-color:#ff8fae;color:#ff8fae':''}">${qsEdit?'✕ ':''}${esc(p.n)} · ${rub(p.a)}</button>`).join('')}<button data-qsedit="1" style="border-style:dashed">${qsEdit?'Готово':'Изменить'}</button></div>
+ <p class="note">${qsEdit?'Нажми на кнопку, чтобы удалить её. Новая кнопка появится сама, когда запишешь расход с новым названием.':'Сумма на кнопке обновляется по последней такой трате. Новая кнопка появляется, когда записываешь расход с новым названием.'}</p>
+ ${S.wallet.budget?(()=>{const sp=weekSpent(),bd=S.wallet.budget,pc=Math.min(100,sp/bd*100),over=sp>bd;return`<div class="stat"><div class="top">Бюджет на неделю<span class="${over?'neg':''}">${rub(sp)} из ${rub(bd)}</span></div><div class="bar2" style="height:14px"><i style="width:${pc}%;background:${over?'#ff4d6d':pc>80?'var(--sun)':'var(--mint)'}"></i></div><p class="note">${over?'Бюджет превышен на '+rub(sp-bd):'Осталось '+rub(bd-sp)+' до конца недели'}</p></div>`})():''}
+ <div class="two" style="margin-top:8px"><input id="wB" inputmode="decimal" placeholder="Бюджет на неделю, ₽" value="${S.wallet.budget||''}"><button class="btn" data-wbudget="1">${S.wallet.budget?'Изменить бюджет':'Задать бюджет'}</button></div>
+ ${b==null?`<p class="note">Укажи, сколько у тебя сейчас денег. Дальше записывай доходы и расходы, и баланс будет виден наверху.</p><div class="two" style="margin-top:8px"><input id="wS" inputmode="decimal" placeholder="Сумма, ₽"><button class="btn t" data-wstart="1">Сохранить</button></div>${log.length?log.map(x=>`<div class="hist"><b>${esc(x.n||(x.a>0?'Доход':'Расход'))}</b><span class="${x.a>0?'pos':'neg'}">${x.a>0?'+':''}${rub(x.a)} · ${new Date(x.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span></div>`).join('')+'<div class="row"><button class="btn" data-wundo="1">Отменить последнюю</button></div>':''}`:
  `<div class="big"><div><b class="pos">${rub(b)}</b><span>баланс</span></div><div><b class="pos">${rub(monthSum(1))}</b><span>доход за месяц</span></div><div><b class="neg">${rub(-monthSum(-1))}</b><span>расход за месяц</span></div></div>
  <div class="two"><input id="wA" inputmode="decimal" placeholder="Сумма, ₽"><input id="wN" maxlength="40" placeholder="На что / откуда"></div>
  <div class="row"><button class="btn p" data-wadd="-1" style="flex:1">Расход</button><button class="btn t" data-wadd="1" style="flex:1">Доход</button></div>
  ${log.map(x=>`<div class="hist"><b>${esc(x.n||(x.a>0?'Доход':'Расход'))}</b><span class="${x.a>0?'pos':'neg'}">${x.a>0?'+':''}${rub(x.a)} · ${new Date(x.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span></div>`).join('')}
- <div class="row"><button class="btn" data-wreset="1">Задать баланс заново</button></div>`}
+ <div class="row"><button class="btn" data-wundo="1">Отменить последнюю</button><button class="btn" data-wreset="1">Задать баланс заново</button></div>`}
  <h4>Последние миссии</h4>${S.quests.filter(q=>(q.log||[]).length).sort((a,z)=>lastDone(z)-lastDone(a)).slice(0,8).map(q=>`<div class="hist"><b>${esc(q.title)}</b><span>+${q.xp} оп.</span></div>`).join('')||'<div class="empty">Здесь появится история</div>'}
  ${pairSettingsHTML()}
  <h4 id="settings">Настройки</h4>
@@ -545,8 +557,12 @@ $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button');if(
  if(d.save){if(!draft.title.trim()){toast('Дай миссии название');$('#fT').focus();return}
   const q={id:uid(),title:draft.title.trim().slice(0,60),desc:draft.desc.trim().slice(0,240),cat:draft.cat,xp:DIFF[draft.diff][1],repeat:draft.repeat,place:draft.lat!=null?(draft.place||'Точка на карте'):'',lat:draft.lat,lon:draft.lon,src:'me',owner:draft.owner==='partner'?PARTNER():draft.owner==='pair'?'pair':ME()};
   accept(q);draft=null;qFilter='active';if(q.lat!=null){closeSheet();follow=false;map.easeTo({center:[q.lon,q.lat],zoom:Math.max(map.getZoom(),15)})}else openTab('quests')}
+ if(d.qs!=null&&d.qs!==''){const i=+d.qs,p=S.wallet.presets[i];if(p){if(qsEdit){S.wallet.presets.splice(i,1);save();render()}else{addSpend(p.a,p.n);render()}}}
+ if(d.qsedit){qsEdit=!qsEdit;render()}
+ if(d.wbudget){const v=num($('#wB').value);S.wallet.budget=v&&v>0?v:null;save();render();toast(S.wallet.budget?'Бюджет на неделю: '+rub(S.wallet.budget):'Бюджет убран')}
+ if(d.wundo){const i=S.wallet.log.length-1;if(i>=0){const x=S.wallet.log.pop();save();render();toast('Отменено: '+(x.n||'запись')+' '+rub(x.a))}}
  if(d.wstart){const v=num($('#wS').value);if(v==null){toast('Введи сумму');return}S.wallet.start=v;save();render()}
- if(d.wadd){const v=num($('#wA').value);if(!v||v<=0){toast('Введи сумму больше нуля');return}S.wallet.log.push({a:v*+d.wadd,n:$('#wN').value.trim().slice(0,40),ts:Date.now()});S.wallet.log=S.wallet.log.slice(-500);save();render()}
+ if(d.wadd){const v=num($('#wA').value);if(!v||v<=0){toast('Введи сумму больше нуля');return}const nn=$('#wN').value.trim().slice(0,40);if(+d.wadd<0)addSpend(v,nn);else{S.wallet.log.push({a:v,n:nn,ts:Date.now()});save()}render()}
  if(d.wreset){if(d.sure){S.wallet={start:null,log:[]};save();render()}else{b.dataset.sure=1;b.textContent='Точно? История кошелька сотрётся'}}
  if(d.who){S.who=d.who;for(const q of S.quests)if(q.owner!=='pair')q.owner=d.who;save();render()}
  if(d.mkpair)createPair();
