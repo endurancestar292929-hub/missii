@@ -550,6 +550,8 @@ $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button');if(
  if(d.wreset){if(d.sure){S.wallet={start:null,log:[]};save();render()}else{b.dataset.sure=1;b.textContent='Точно? История кошелька сотрётся'}}
  if(d.who){S.who=d.who;for(const q of S.quests)if(q.owner!=='pair')q.owner=d.who;save();render()}
  if(d.mkpair)createPair();
+ if(d.joincode){const v=$('#jc').value.trim();let code=v,as=null;try{const u=new URL(v);code=u.searchParams.get('pair')||'';as=u.searchParams.get('as')}catch(e){}if(joinRoom(code,as)){render();toast(`Вы в паре! Ты — ${PL[ME()].n}. Загружаю миссии…`)}}
+ if(d.copycode)navigator.clipboard.writeText(fmtCode(S.room)).then(()=>toast('Код скопирован'),()=>toast('Не удалось скопировать'));
  if(d.copyinv)navigator.clipboard.writeText(inviteUrl()).then(()=>toast('Ссылка скопирована'),()=>toast('Не удалось скопировать'));
  if(d.shareinv){if(navigator.share)navigator.share({title:'Москва: Миссии',text:`${PL[ME()].n} зовёт тебя в пару`,url:inviteUrl()}).catch(()=>{});else navigator.clipboard.writeText(inviteUrl()).then(()=>toast('Ссылка скопирована'))}
  if(d.share){S.share=!S.share;save();pushMe();render();toast(S.share?'Партнёр видит тебя на карте':'Твоё место скрыто')}
@@ -670,9 +672,13 @@ function merge(rows){let ch=false;
    if(i<0){S.quests.push(x);ch=true;if(x.by&&x.by!==ME())toast(`${PL[x.by].n}: новая миссия «${x.title}»`)}
    else if((x.upd||0)>(S.quests[i].upd||0)){const old=S.quests[i];if((x.log||[]).length>(old.log||[]).length&&x.by&&x.by!==ME())toast(`${PL[x.by].n} ${x.by==='dariya'?'выполнила':'выполнил'}: ${x.title}`);S.quests[i]=x;ch=true}}
   else if(r.kind==='player'&&x.name&&x.name!==ME()){if(JSON.stringify(S.partner)!==JSON.stringify(x)){S.partner=x;ch=true}}
+  else if(r.kind==='player'&&x.name===ME()){if(!S.profile&&x.profile){S.profile=x.profile;S.onboarded=true;ch=true}if(Array.isArray(x.rev)&&x.rev.length>S.rev.length){S.rev=x.rev;ch=true}if((x.walked||0)>S.walked){S.walked=x.walked;ch=true}}
  }
  if(ch){try{localStorage.setItem('msk3',JSON.stringify(S))}catch(e){}refreshMarkers();drawFog();hud();if(tab==='quests'||tab==='stats')render()}
 }
+const fmtCode=c=>(c||'').replace(/(.{4})(?=.)/g,'$1-');
+const isApp=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+function joinRoom(code,as){code=String(code||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(!/^[a-z0-9]{8,40}$/.test(code)){toast('Код не похож на код пары');return false}S.room=code;if(as==='ruslan'||as==='dariya'){S.who=as;for(const q of S.quests)if(q.owner!=='pair')q.owner=as}save();pushAll();pull();refreshMarkers();hud();return true}
 function randCode(){const a=new Uint8Array(12);crypto.getRandomValues(a);return[...a].map(b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('')}
 const inviteUrl=()=>location.origin+location.pathname+'?pair='+S.room+'&as='+PARTNER();
 function createPair(){if(!sbOK()){toast('Сервер пары ещё не настроен');return}S.room=randCode();save();pushAll();render();toast('Пара создана. Отправь ссылку')}
@@ -685,8 +691,11 @@ function pairSettingsHTML(){
  if(!paired())return`<h4>Режим на двоих</h4><p class="note">Руслан и Дария: общие миссии, личные миссии друг друга и уровни обоих — на двух телефонах.</p>
  <label>Кто ты на этом телефоне</label><div class="seg">${['ruslan','dariya'].map(p=>`<button data-who="${p}" class="${ME()===p?'on':''}">${PL[p].n}</button>`).join('')}</div>
  <div class="row"><button class="btn p" data-mkpair="1">Создать пару и позвать ${PARTNER()==='dariya'?'Дарию':'Руслана'}</button></div>
- <p class="note">Если тебе прислали ссылку-приглашение, просто открой её на этом телефоне.</p>`;
+ <label for="jc">Уже есть пара? Введи код пары</label><div class="two"><input id="jc" autocomplete="off" autocapitalize="off" placeholder="xxxx-xxxx-xxxx"><button class="btn t" data-joincode="1">Войти</button></div>
+ <p class="note">Код виден в этом же разделе у того, кто создал пару, и в приложении, где ты уже в паре. Можно вставить и целую ссылку-приглашение.</p>`;
  return`<h4>Режим на двоих</h4><p class="note">Ты играешь за <b style="color:${PL[ME()].c}">${PL[ME()].n}</b>. ${S.partner?`${PL[PARTNER()].n} в игре.`:`Ждём, когда ${PARTNER()==='dariya'?'Дария':'Руслан'} откроет приглашение.`} ${syncState==='err'?'<span class="neg">Нет связи с сервером.</span>':''}</p>
+ <label>Код пары</label><input readonly value="${fmtCode(S.room)}" style="font:600 20px var(--cap);letter-spacing:.08em;text-align:center"><div class="row"><button class="btn" data-copycode="1">Скопировать код</button></div>
+ ${isApp()?'':'<p class="note" style="color:var(--sun)">Ты сейчас в Safari. Приложение с экрана «Домой» хранит данные отдельно: открой его, зайди сюда и введи этот код — миссии подтянутся.</p>'}
  <label>Приглашение для ${PARTNER()==='dariya'?'Дарии':'Руслана'}</label><input readonly value="${esc(inviteUrl())}">
  <div class="row"><button class="btn t" data-shareinv="1">Отправить</button><button class="btn" data-copyinv="1">Скопировать</button></div>
  <div class="tog"><span>Показывать моё место на карте ${PARTNER()==='dariya'?'Дарии':'Руслана'}</span><button data-share="1" class="${S.share?'on':''}" aria-label="Показывать моё место"></button></div>
@@ -694,7 +703,7 @@ function pairSettingsHTML(){
 }
 /* join by invite link */
 try{const u=new URL(location.href),pc=u.searchParams.get('pair'),as=u.searchParams.get('as');
- if(pc&&/^[a-z0-9]{8,40}$/.test(pc)){S.room=pc;if(as==='ruslan'||as==='dariya'){S.who=as;for(const q of S.quests)if(q.owner!=='pair')q.owner=as}save();history.replaceState(null,'',location.pathname);setTimeout(()=>{pushAll();pull();toast(`Вы в паре! Ты — ${PL[ME()].n}`)},800)}}catch(e){}
+ if(pc&&/^[a-z0-9]{8,40}$/.test(pc)){history.replaceState(null,'',location.pathname);setTimeout(()=>{if(joinRoom(pc,as)){toast(`Вы в паре! Ты — ${PL[ME()].n}`);openTab('stats');setTimeout(()=>{const e=document.getElementById('jc')||document.querySelector('[data-copycode]');e&&e.scrollIntoView({block:'center'})},350)}},800)}}catch(e){}
 setInterval(()=>{if(document.visibilityState==='visible')pull()},8000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
 setTimeout(pull,1500);
