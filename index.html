@@ -141,6 +141,18 @@ h4{font-size:18px;margin:24px 0 6px;text-transform:uppercase}
 .tog button{width:56px;min-height:32px;border-radius:16px;background:rgba(255,255,255,.15);position:relative}
 .tog button::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s}
 .tog button.on{background:var(--pink)}.tog button.on::after{left:27px}
+.call{position:fixed;inset:0;z-index:22;display:none;place-items:center;background:rgba(5,8,20,.88);padding:24px}
+.call.on{display:grid;animation:fade .3s ease}
+.call .ph{width:min(340px,92vw);background:#101935;border-radius:28px;padding:26px 22px;text-align:center;border:2px solid var(--c);box-shadow:0 0 40px color-mix(in srgb,var(--c) 45%,transparent)}
+.call .lbl2{font:600 13px var(--cap);letter-spacing:.12em;color:var(--dim)}
+.call .av{width:92px;height:92px;border-radius:50%;margin:16px auto 10px;display:grid;place-items:center;font:700 44px var(--cap);color:#fff;background:var(--c);animation:ring 1.2s ease-in-out infinite}
+@keyframes ring{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}50%{box-shadow:0 0 0 16px transparent}}
+.call h2{font:700 30px var(--cap);color:#fff}
+.call p{color:var(--dim);margin:6px 0 2px}
+.call .mt{font:700 20px var(--cap);color:var(--pink);margin:4px 0 18px}
+.call .row{justify-content:center;gap:14px}
+.call .btn{min-width:120px}
+.btn.ok{background:#2ecc71;color:#08210f}.btn.no{background:#ff4d6d;color:#fff}
 #pass{position:fixed;inset:0;z-index:20;display:none;place-items:center;text-align:center;background:rgba(13,22,48,.9);padding:24px}
 #pass.on{display:grid;animation:fade .3s ease}
 #pass h1{font:700 clamp(40px,12vw,68px)/1 var(--cap);color:var(--pink);text-shadow:0 3px 0 #fff}
@@ -182,6 +194,7 @@ h4{font-size:18px;margin:24px 0 6px;text-transform:uppercase}
 </section>
 <div id="pass" role="dialog" aria-label="Миссия выполнена"><div><h1>МИССИЯ<br>ВЫПОЛНЕНА</h1><p id="passR"></p><small id="passT"></small><br><br><small>Нажми, чтобы продолжить</small></div></div>
 <div id="toast"></div>
+<div class="call" id="call"><div class="ph" id="callPh"><div class="lbl2">ВХОДЯЩЕЕ ПРИГЛАШЕНИЕ</div><div class="av" id="callAv"></div><h2 id="callName"></h2><p>зовёт тебя на миссию</p><div class="mt" id="callMt"></div><div class="row"><button class="btn no" id="callNo">Отклонить</button><button class="btn ok" id="callOk">Принять</button></div></div></div>
 
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script>
@@ -203,7 +216,7 @@ const ICON={fit:'M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10',soc:'M9 11a3 3 0 1 0 0-6 
 const icoSvg=(k,col)=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${col||'#fff'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]||ICON.skill}"/></svg>`;
 
 /* ---------- state ---------- */
-function fresh(){return{v:3,who:'ruslan',room:null,share:false,partner:null,ofilt:'all',xp:0,stats:{fit:0,soc:0,cul:0,food:0,skill:0,fin:0},days:[],profile:'',onboarded:false,quests:[],rev:[],walked:0,fog:true,
+function fresh(){return{v:3,invites:{},push:false,who:'ruslan',room:null,share:false,partner:null,ofilt:'all',xp:0,stats:{fit:0,soc:0,cul:0,food:0,skill:0,fin:0},days:[],profile:'',onboarded:false,quests:[],rev:[],walked:0,fog:true,
  wallet:{start:null,log:[]},api:{key:'',model:'claude-haiku-5-5'},
  chat:[{r:'b',t:'На связи Диспетчер. Заданий пока не дам: сначала познакомимся, чтобы миссии были про твою жизнь.\n\nНачнём: какие у тебя цели на ближайший месяц? Здоровье, деньги, работа, новые места, привычки — что угодно.'}]}}
 let S=fresh();
@@ -495,6 +508,7 @@ function complete(id,force){const q=S.quests.find(q=>q.id===id);if(!q||q.status!
  const before=lvlOf(xpFor(ME())).l,pts=Math.max(1,Math.round(q.xp/10));
  q.log=(q.log||[]).concat(Date.now()).slice(-60);if(q.repeat==='once'){q.status='done';q.done=Date.now()}
  q.upd=Date.now();q.by=ME();pushQuest(q);if(!S.days.includes(today()))S.days.push(today());pushMe();
+ if(paired()&&q.owner==='pair')notify(PARTNER(),`${PL[ME()].n} ${ME()==='dariya'?'выполнила':'выполнил'} парную миссию`,`«${q.title}» +${q.xp} опыта вам обоим`,'done');
  if(!S.days.includes(today()))S.days.push(today());S.days=S.days.slice(-400);
  const done=S.quests.filter(x=>x.status==='done');if(done.length>300){const old=new Set(done.slice(0,done.length-300).map(x=>x.id));S.quests=S.quests.filter(x=>!old.has(x.id))}
  save();refreshMarkers();render();drawFog();
@@ -503,7 +517,7 @@ function complete(id,force){const q=S.quests.find(q=>q.id===id);if(!q||q.status!
 }
 $('#pass').onclick=()=>$('#pass').classList.remove('on');
 function drop(id){S.quests=S.quests.filter(q=>q.id!==id);if(paired())queuePush('q:'+id,'quest',{id,deleted:true,upd:Date.now()});save();refreshMarkers();render()}
-function accept(q){q.status='active';q.ts=Date.now();q.log=[];q.owner=paired()&&PL[q.owner]?q.owner:ME();q.upd=Date.now();q.by=ME();S.quests.push(q);pushQuest(q);save();refreshMarkers();toast(q.lat!=null?'Метка на карте: '+q.title:'Добавлено: '+q.title)}
+function accept(q){q.status='active';q.ts=Date.now();q.log=[];q.owner=paired()&&PL[q.owner]?q.owner:ME();q.upd=Date.now();q.by=ME();S.quests.push(q);pushQuest(q);if(paired()&&q.owner!==ME())notify(PARTNER(),q.owner==='pair'?'Новая парная миссия':`${PL[ME()].n} дал${ME()==='dariya'?'а':''} тебе миссию`,`«${q.title}»`,'new');save();refreshMarkers();toast(q.lat!=null?'Метка на карте: '+q.title:'Добавлено: '+q.title)}
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2800)}
 
 /* ---------- sheet ---------- */
@@ -520,7 +534,7 @@ const routeUrl=q=>`https://yandex.ru/maps/?rtext=${gpsPos?gpsPos[1].toFixed(5)+'
 function qCard(q){const c=CATS[q.cat]||CATS.skill,dn=doneNow(q),cnt=(q.log||[]).length,d=qDist(q),far=d!=null&&d>NEAR;
  return`<div class="q" id="q-${esc(q.id)}"><div class="badge" style="background:${c.c}">${icoSvg(q.cat)}</div><div><h3>${esc(q.title)}</h3>${q.desc?`<p>${esc(q.desc)}</p>`:''}
  <div class="meta">${ownChip(q.owner)}<b>+${+q.xp||0} опыта</b><span>${c.n}</span>${q.repeat!=='once'?`<span>${REP[q.repeat]} · сделано ${cnt} раз</span>`:''}<span>${esc(q.lat!=null?q.place:'Без места')}</span>${q.status==='active'&&d!=null?`<span>${fmtD(d)} от тебя</span>`:''}<span>${q.src==='me'?(paired()&&q.by&&q.by!==ME()?'Добавил'+(q.by==='dariya'?'а':'')+' '+PL[q.by].n:'Своя'):'От Диспетчера'}</span></div>
- ${q.status==='active'?`<div class="row"><button class="btn p" data-done="${esc(q.id)}" ${dn||(paired()&&q.owner!==ME()&&q.owner!=='pair')?'disabled':''}>${paired()&&q.owner!==ME()&&q.owner!=='pair'?'Миссия '+(q.owner==='dariya'?'Дарии':'Руслана'):dn?(q.repeat==='daily'?'Сегодня готово':'На неделе готово'):far?'Подойди ближе':'Выполнено'}</button>${q.lat!=null?`<button class="btn" data-show="${esc(q.id)}">На карте</button><button class="btn" data-route="${esc(q.id)}">Маршрут</button>`:''}<button class="btn" data-drop="${esc(q.id)}">Удалить</button></div>${far&&!dn?`<p class="note">Засчитается, когда будешь ближе ${NEAR} м к месту. <button class="btn" style="min-height:32px;padding:0 10px;font-size:13px" data-force="${esc(q.id)}">Засчитать без проверки</button></p>`:''}`:`<div class="meta" style="margin-top:6px"><span>Выполнено ${new Date(q.done||q.ts).toLocaleDateString('ru-RU')}</span></div>`}</div></div>`}
+ ${q.status==='active'?`<div class="row"><button class="btn p" data-done="${esc(q.id)}" ${dn||(paired()&&q.owner!==ME()&&q.owner!=='pair')?'disabled':''}>${paired()&&q.owner!==ME()&&q.owner!=='pair'?'Миссия '+(q.owner==='dariya'?'Дарии':'Руслана'):dn?(q.repeat==='daily'?'Сегодня готово':'На неделе готово'):far?'Подойди ближе':'Выполнено'}</button>${q.lat!=null?`<button class="btn" data-show="${esc(q.id)}">На карте</button><button class="btn" data-route="${esc(q.id)}">Маршрут</button>`:''}${paired()&&(q.owner===ME()||q.owner==='pair')&&!dn?`<button class="btn" data-invite="${esc(q.id)}" style="color:${PL[PARTNER()].c}">Позвать ${PARTNER()==='dariya'?'Дарию':'Руслана'}</button>`:''}<button class="btn" data-drop="${esc(q.id)}">Удалить</button></div>${far&&!dn?`<p class="note">Засчитается, когда будешь ближе ${NEAR} м к месту. <button class="btn" style="min-height:32px;padding:0 10px;font-size:13px" data-force="${esc(q.id)}">Засчитать без проверки</button></p>`:''}`:`<div class="meta" style="margin-top:6px"><span>Выполнено ${new Date(q.done||q.ts).toLocaleDateString('ru-RU')}</span></div>`}</div></div>`}
 
 function render(){
  const body=$('#shBody');$('#shTitle').textContent=tab==='stats'&&paired()?'Руслан & Дария':(TITLES[tab]||'');$('#comp').style.display=tab==='chat'?'flex':'none';hud();
@@ -611,6 +625,9 @@ $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button,[data
  if(d.who){const old=ME();S.who=d.who;for(const q of S.quests)if(q.owner===old)q.owner=d.who;save();render()}
  if(d.pstat){pstatOf=d.pstat;tab='pstat';renderPstat()}
  if(d.pback){openTab('stats')}
+ if(d.invite)inviteFor(d.invite);
+ if(d.pushon)enablePush();
+ if(d.pushtest)notify(ME(),'Проверка уведомлений','Если ты это видишь — всё работает','test'),toast('Отправил тестовое уведомление');
  if(d.swapwho){if(d.sure){S.who=PARTNER();S.partner=null;save();pushMe();pull();refreshMarkers();drawFog();render();toast(`Теперь ты — ${PL[ME()].n}`)}else{b.dataset.sure=1;b.textContent=`Точно? Ты — ${PL[PARTNER()].n}?`}}
  if(d.mkpair)createPair();
  if(d.joincode){const v=$('#jc').value.trim();let code=v,as=null;try{const u=new URL(v);code=u.searchParams.get('pair')||'';as=u.searchParams.get('as')}catch(e){}if(joinRoom(code,as)){render();toast(`Вы в паре! Ты — ${PL[ME()].n}. Загружаю миссии…`)}}
@@ -734,6 +751,7 @@ function merge(rows){let ch=false;
    if(x.deleted){if(i>=0){S.quests.splice(i,1);ch=true}continue}
    if(i<0){S.quests.push(x);ch=true;if(x.by&&x.by!==ME())toast(`${PL[x.by].n}: новая миссия «${x.title}»`)}
    else if((x.upd||0)>(S.quests[i].upd||0)){const old=S.quests[i];if((x.log||[]).length>(old.log||[]).length&&x.by&&x.by!==ME())toast(`${PL[x.by].n} ${x.by==='dariya'?'выполнила':'выполнил'}: ${x.title}`);S.quests[i]=x;ch=true}}
+  else if(r.kind==='invite'){const o=S.invites[x.id];if(!o||o.status!==x.status||(x.to===ME()&&x.status==='pending'&&!o.seen)){handleInvite(x);ch=true}}
   else if(r.kind==='player'&&x.name&&x.name!==ME()){if(JSON.stringify(S.partner)!==JSON.stringify(x)){S.partner=x;ch=true}}
   else if(r.kind==='player'&&x.name===ME()){if(!S.profile&&x.profile){S.profile=x.profile;S.onboarded=true;ch=true}if(Array.isArray(x.rev)&&x.rev.length>S.rev.length){S.rev=x.rev;ch=true}if((x.walked||0)>S.walked){S.walked=x.walked;ch=true}}
  }
@@ -776,10 +794,45 @@ function pairSettingsHTML(){
  ${isApp()?'':'<p class="note" style="color:var(--sun)">Ты сейчас в Safari. Приложение с экрана «Домой» хранит данные отдельно: открой его, зайди сюда и введи этот код — миссии подтянутся.</p>'}
  <label>Приглашение для ${PARTNER()==='dariya'?'Дарии':'Руслана'}</label><input readonly value="${esc(inviteUrl())}">
  <div class="row"><button class="btn t" data-shareinv="1">Отправить</button><button class="btn" data-copyinv="1">Скопировать</button></div>
+ <label>Уведомления на телефон</label>${S.push?'<p class="note">Включены: приглашения и действия партнёра придут даже при закрытом приложении.</p><div class="row"><button class="btn" data-pushtest="1">Проверить уведомление</button></div>':`<p class="note">${isApp()?'Чтобы получать приглашения на миссии, когда приложение закрыто.':'Работают только в приложении с экрана «Домой».'}</p><div class="row"><button class="btn p" data-pushon="1">Включить уведомления</button></div>`}
  <div class="row"><button class="btn" data-swapwho="1">Это не я — играть за ${PARTNER()==='dariya'?'Дарию':'Руслана'}</button></div>
  <div class="tog"><span>Показывать моё место на карте ${PARTNER()==='dariya'?'Дарии':'Руслана'}</span><button data-share="1" class="${S.share?'on':''}" aria-label="Показывать моё место"></button></div>
  <div class="row"><button class="btn" data-leave="1">Выйти из пары</button></div>`;
 }
+/* ---------- push notifications ---------- */
+const FN=SB.url+'/functions/v1/notify';
+function notify(to,title,body,tag){if(!paired()||!sbOK())return;fetch(FN,{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify({room:S.room,to,title,body,tag})}).catch(()=>{})}
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...b].map(c=>c.charCodeAt(0)))};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function enablePush(){
+ if(!paired()){toast('Сначала создай пару или войди в неё');return}
+ if(!isApp()){toast('Уведомления работают только в приложении с экрана «Домой»');return}
+ if(!pushSupported()){toast('Этот iPhone не поддерживает уведомления сайтов. Нужна iOS 16.4 или новее');return}
+ const perm=await Notification.requestPermission();
+ if(perm!=='granted'){toast('Уведомления не разрешены. Настройки → Уведомления → Миссии');return}
+ try{const reg=await navigator.serviceWorker.ready;const {publicKey}=await fetch(FN,{headers:{apikey:SB.key}}).then(r=>r.json());
+  let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)});
+  queuePush('sub:'+ME(),'sub',sub.toJSON());S.push=true;save();render();toast('Уведомления включены')}catch(e){toast('Не получилось включить уведомления: '+(e.message||e))}}
+/* ---------- invites (GTA-style call) ---------- */
+function inviteFor(id){const q=S.quests.find(q=>q.id===id);if(!q||!paired())return;
+ const inv={id:uid(),from:ME(),to:PARTNER(),qid:q.id,title:q.title,ts:Date.now(),status:'pending'};
+ S.invites[inv.id]=inv;queuePush('inv:'+inv.id,'invite',inv);save();
+ notify(PARTNER(),`${PL[ME()].n} зовёт на миссию`,`«${q.title}». Открой приложение, чтобы принять`,'inv');
+ toast(`Приглашение отправлено ${PARTNER()==='dariya'?'Дарии':'Руслану'}`)}
+let callInv=null;
+function showCall(inv){callInv=inv;const pl=PL[inv.from];$('#callPh').style.setProperty('--c',pl.c);$('#callAv').textContent=pl.l;$('#callName').textContent=pl.n.toUpperCase();$('#callMt').textContent='«'+inv.title+'»';$('#call').classList.add('on');try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+function answerCall(ok){const inv=callInv;$('#call').classList.remove('on');callInv=null;if(!inv)return;
+ inv.status=ok?'accepted':'declined';inv.answered=Date.now();S.invites[inv.id]=inv;queuePush('inv:'+inv.id,'invite',inv);
+ notify(inv.from,ok?`${PL[ME()].n} ${ME()==='dariya'?'приняла':'принял'} приглашение!`:`${PL[ME()].n} не может сейчас`,`Миссия «${inv.title}»`,'inv');
+ if(ok){const q=S.quests.find(q=>q.id===inv.qid);if(q){if(q.owner!=='pair'){q.owner='pair';q.upd=Date.now();q.by=ME();pushQuest(q)}save();refreshMarkers();if(q.lat!=null)routeTo([q.lon,q.lat],q.title)}toast('Миссия теперь парная. Вперёд!')}
+ else{save();toast('Приглашение отклонено')}}
+$('#callOk').onclick=()=>answerCall(true);$('#callNo').onclick=()=>answerCall(false);
+function handleInvite(x){const old=S.invites[x.id];S.invites[x.id]=x;
+ const ids=Object.keys(S.invites);if(ids.length>40){ids.sort((a,b)=>S.invites[a].ts-S.invites[b].ts).slice(0,ids.length-40).forEach(k=>delete S.invites[k])}
+ const show=x.to===ME()&&x.status==='pending'&&Date.now()-x.ts<86400000&&!callInv&&(!old||!old.seen);if(x.to===ME())x.seen=1;if(show)showCall(x);
+ if(x.from===ME()&&x.status!=='pending'&&(!old||old.status==='pending'))toast(x.status==='accepted'?`${PL[x.to].n} ${x.to==='dariya'?'приняла':'принял'} приглашение на «${x.title}»!`:`${PL[x.to].n} отклонил${x.to==='dariya'?'а':''} приглашение`)}
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',()=>pull());
 /* join by invite link */
 try{const u=new URL(location.href),pc=u.searchParams.get('pair'),as=u.searchParams.get('as');
  if(pc&&/^[a-z0-9]{8,40}$/.test(pc)){history.replaceState(null,'',location.pathname);setTimeout(()=>{if(S.room===pc&&as&&as!==ME()){toast(`Это приглашение для ${as==='dariya'?'Дарии':'Руслана'}. Ты остаёшься ${PL[ME()].n==='Руслан'?'Русланом':'Дарией'}`);return}if(joinRoom(pc,as)){toast(`Вы в паре! Ты — ${PL[ME()].n}`);openTab('stats');setTimeout(()=>{const e=document.getElementById('jc')||document.querySelector('[data-copycode]');e&&e.scrollIntoView({block:'center'})},350)}},800)}}catch(e){}
