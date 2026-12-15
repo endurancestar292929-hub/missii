@@ -233,6 +233,9 @@ const STYLE={version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{
   layout:{'icon-image':poiMatch,'icon-anchor':'bottom','icon-size':.85,'text-field':'','symbol-sort-key':['get','rank']},paint:{}},
  {id:'poi-all',type:'symbol','source':'omt','source-layer':'poi',minzoom:16,filter:['all',['in',['get','class'],['literal',ALLPOI]],['!=',['get','subclass'],'subway']],
   layout:{'icon-image':poiMatch,'icon-anchor':'bottom','icon-size':.85,'text-field':NAME,'text-font':FONT,'text-size':11.5,'text-anchor':'top','text-offset':[0,.25],'text-max-width':8,'text-optional':true,'symbol-sort-key':['get','rank']},paint:{'text-color':'#2b3350','text-halo-color':'#ffffff','text-halo-width':1.6}},
+ {id:'poi-glow',type:'circle','source':'omt','source-layer':'poi',minzoom:11,filter:['==',['get','class'],'__none__'],layout:{visibility:'none'},paint:{'circle-radius':18,'circle-color':'#ff2d8a','circle-opacity':.3,'circle-blur':.4,'circle-translate':[0,-14],'circle-stroke-width':2,'circle-stroke-color':'#ff2d8a','circle-stroke-opacity':.9}},
+ {id:'poi-hl',type:'symbol','source':'omt','source-layer':'poi',minzoom:11,filter:['==',['get','class'],'__none__'],
+  layout:{visibility:'none','icon-image':['case',['==',['get','subclass'],'subway'],'poi-metro',poiMatch],'icon-anchor':'bottom','icon-size':1.05,'icon-allow-overlap':['step',['zoom'],false,15,true],'symbol-sort-key':['get','rank'],'text-field':['step',['zoom'],'',15,NAME],'text-font':BOLD,'text-size':12,'text-anchor':'top','text-offset':[0,.25],'text-max-width':8,'text-optional':true},paint:{'text-color':'#c2185b','text-halo-color':'#ffffff','text-halo-width':1.8}},
  {id:'place-small',type:'symbol','source':'omt','source-layer':'place',minzoom:12,filter:['in',['get','class'],['literal',['neighbourhood','quarter']]],layout:{'text-field':NAME,'text-font':BOLD,'text-size':W([12,12,16,16]),'text-max-width':8},paint:{'text-color':'#ffffff','text-halo-color':'rgba(32,42,72,.75)','text-halo-width':1.8}},
  {id:'place-big',type:'symbol','source':'omt','source-layer':'place',minzoom:9,maxzoom:14,filter:['in',['get','class'],['literal',['suburb','borough','town','village']]],layout:{'text-field':NAME,'text-font':BOLD,'text-size':W([9,13,13,21]),'text-max-width':8},paint:{'text-color':'#ffffff','text-halo-color':'rgba(32,42,72,.8)','text-halo-width':2}}
  ]};
@@ -285,24 +288,44 @@ document.body.classList.toggle('far',true);
 /* ---------- GPS ---------- */
 let gpsPos=null,gpsWatch=null,heading=null,meMarker=null,follow=true,lastFix=null;
 function meEl(){const d=document.createElement('div');d.className='me';d.innerHTML='<i></i><b><svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2L20 21L12 16L4 21Z" fill="#fff"/></svg></b>';return d}
-function startGPS(){
- if(!('geolocation' in navigator)){toast('Геолокация недоступна');return}
- if(gpsWatch!=null){if(gpsPos)map.easeTo({center:gpsPos,zoom:Math.max(map.getZoom(),15.5)});return}
- toast('Ищу тебя…');
- gpsWatch=navigator.geolocation.watchPosition(p=>{
+function onPos(p){
   const ll=[p.coords.longitude,p.coords.latitude],acc=p.coords.accuracy||999;
-  const first=!gpsPos;gpsPos=ll;
+  const first=!gpsPos;gpsPos=ll;gpsErr=0;
   if(p.coords.heading!=null&&!isNaN(p.coords.heading))heading=p.coords.heading;
   if(!meMarker){meMarker=new maplibregl.Marker({element:meEl()}).setLngLat(ll).addTo(map)}else meMarker.setLngLat(ll);
   if(heading!=null)meMarker.getElement().querySelector('svg').style.transform=`rotate(${heading}deg)`;
-  if(acc<80){
+  if(acc<100){
    if(lastFix){const d=dist(lastFix,ll);if(d>8&&d<300){S.walked+=d;lastFix=ll}else if(d>=300)lastFix=ll}else lastFix=ll;
-   if(!S.rev.some(r=>dist(r,ll)<180)){S.rev.push(ll);if(S.rev.length>4000)S.rev=S.rev.slice(-4000);if(!S.days.includes(today()))S.days.push(today());save();toast('Новый квартал открыт')}
+   if(!S.rev.some(r=>dist(r,ll)<180)){S.rev.push(ll);if(S.rev.length>4000)S.rev=S.rev.slice(-4000);if(!S.days.includes(today()))S.days.push(today());save();if(!first)toast('Новый квартал открыт')}
   }
-  if(first){map.easeTo({center:ll,zoom:15.5});hud()}else if(follow&&tab==='map'&&mode==null&&!dragging)map.easeTo({center:ll,duration:600});
+  if(first){map.easeTo({center:ll,zoom:15.5});toast(acc<100?'Нашёл тебя':'Нашёл примерно, уточняю…');hud()}else if(follow&&tab==='map'&&mode==null&&!dragging)map.easeTo({center:ll,duration:600});
   refreshMarkers();drawFog();
- },e=>{gpsWatch=null;toast(e.code===1?'Доступ к геолокации запрещён. Включи его в Настройках → Safari → Геолокация':'Не удалось определить место');hud()},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+let gpsErr=0;
+function onErr(e){
+ if(e.code===1){if(gpsWatch!=null)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;try{localStorage.removeItem('msk3-gps')}catch(x){}gpsHelp();hud();return}
+ gpsErr++;if(!gpsPos&&gpsErr<=2)toast('Сигнал слабый, продолжаю искать… Выйди ближе к окну или на улицу');
+}
+function startGPS(){
+ if(!('geolocation' in navigator)){toast('Этот браузер не умеет определять место');return}
+ if(!window.isSecureContext){toast('Геолокация работает только по https-ссылке');return}
+ if(gpsWatch!=null){if(gpsPos)map.easeTo({center:gpsPos,zoom:Math.max(map.getZoom(),15.5)});else toast('Ещё ищу тебя…');return}
+ toast('Ищу тебя…');
+ navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:false,timeout:15000,maximumAge:300000});
+ gpsWatch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:10000,timeout:30000});
  try{localStorage.setItem('msk3-gps','1')}catch(e){}
+ hud();
+}
+function gpsHelp(){
+ $('#toast').style.display='none';
+ tab='help';setSel('map');$('#sheet').classList.add('open');$('#shTitle').textContent='ГЕОЛОКАЦИЯ';$('#comp').style.display='none';
+ const pwa=navigator.standalone===true;
+ $('#shBody').innerHTML=`<p>Телефон не дал сайту доступ к местоположению. На iPhone нужно включить три вещи:</p>
+ <h4>1. Службы геолокации</h4><p class="note" style="font-size:15px">Настройки → Конфиденциальность и безопасность → Службы геолокации → включить.</p>
+ <h4>2. Сайты Safari</h4><p class="note" style="font-size:15px">Там же, в списке ниже: «Сайты Safari» → «При использовании» и включить «Точная геопозиция».</p>
+ <h4>3. Разрешение для этого сайта</h4><p class="note" style="font-size:15px">${pwa?'Ты открыл приложение с экрана «Домой»: у него свои разрешения. Если окно с вопросом не появляется, удали ярлык, открой ссылку в Safari, разреши геолокацию там и добавь ярлык заново.':'В Safari нажми «аА» слева от адреса → «Настройки веб-сайта» → «Геопозиция» → «Разрешить».'}</p>
+ <p class="note" style="font-size:15px">Ещё: Настройки → Экранное время → Контент и конфиденциальность → Службы геолокации должны быть «Разрешить изменения».</p>
+ <div class="row"><button class="btn p" data-gpsretry="1">Попробовать снова</button></div>`;
 }
 let dragging=false;map.on('dragstart',()=>{dragging=true;follow=false});map.on('dragend',()=>dragging=false);
 
@@ -310,7 +333,7 @@ let dragging=false;map.on('dragstart',()=>{dragging=true;follow=false});map.on('
 let markers=[],filt='all';
 function refreshMarkers(){
  for(const m of markers)m.remove();markers=[];
- for(const q of S.quests.filter(q=>q.status==='active'&&q.lat!=null&&(filt==='all'||q.cat===filt))){
+ for(const q of S.quests.filter(q=>q.status==='active'&&q.lat!=null)){
   const c=CATS[q.cat]||CATS.skill,d=document.createElement('div');d.className='mm'+(doneNow(q)?' off':'');
   d.innerHTML=`<div class="r"></div><div class="t"></div><svg width="40" height="50" viewBox="-20 -46 40 50"><path d="M0 0C-4 -6 -15 -11 -15 -24A15 15 0 1 1 15 -24C15 -11 4 -6 0 0Z" fill="${c.c}" stroke="#fff" stroke-width="2.5"/><g transform="translate(-8.4 -32.4) scale(.7)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[q.cat]||ICON.skill}"/></g></svg>`;
   d.querySelector('.t').textContent=q.title.toUpperCase();
@@ -320,8 +343,24 @@ function refreshMarkers(){
 }
 /* side filter */
 const side=$('#side');
-side.innerHTML=[['all','Все миссии'],...Object.entries(CATS).map(([k,c])=>[k,c.n])].map(([k,n])=>`<button data-c="${k}" aria-label="${n}" class="${k==='all'?'on':''}">${icoSvg(k)}</button>`).join('');
-side.onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.c;side.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));refreshMarkers();toast(filt==='all'?'Все миссии':CATS[filt].n)};
+const HL={all:{n:'Всё',ic:'all'},food:{n:'Еда',ic:'food',g:['poi-food','poi-cafe']},shop:{n:'Магазины',ic:'shop',g:['poi-shop']},transport:{n:'Транспорт',ic:'train',g:['poi-bus']},sport:{n:'Спорт',ic:'fit',g:['poi-sport']},culture:{n:'Культура',ic:'cul',g:['poi-culture']},health:{n:'Здоровье',ic:'health',g:['poi-health']},money:{n:'Деньги',ic:'fin',g:['poi-money']},park:{n:'Парки',ic:'tree',g:['poi-park']},edu:{n:'Учёба',ic:'book',g:['poi-edu']}};
+side.innerHTML=Object.entries(HL).map(([k,h])=>`<button data-c="${k}" aria-label="${h.n}" class="${k==='all'?'on':''}">${icoSvg(h.ic)}</button>`).join('');
+let pulseT=null;
+function setHL(k){
+ filt=k;side.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.c===k));
+ if(!map.getLayer('poi-hl'))return;
+ const on=k!=='all',vis=v=>v?'visible':'none';
+ for(const id of['poi-major','poi-all','metro'])map.setLayoutProperty(id,'visibility',vis(!on));
+ for(const id of['poi-hl','poi-glow'])map.setLayoutProperty(id,'visibility',vis(on));
+ clearInterval(pulseT);
+ if(!on){toast('Показываю всё');return}
+ const cls=HL[k].g.flatMap(g=>POI_GROUPS[g]);
+ const f=['in',['get','class'],['literal',cls]];map.setFilter('poi-hl',f);map.setFilter('poi-glow',f);
+ let t=0;pulseT=setInterval(()=>{t+=.12;map.setPaintProperty('poi-glow','circle-radius',17+Math.sin(t)*4);map.setPaintProperty('poi-glow','circle-opacity',.25+Math.sin(t)*.1)},90);
+ if(map.getZoom()<13.5)map.easeTo({zoom:14,center:gpsPos||map.getCenter()});
+ map.once('idle',()=>{const n=new Set(map.queryRenderedFeatures({layers:['poi-hl']}).map(f=>f.properties.name+f.geometry.coordinates)).size;toast(`${HL[k].n}: ${n} ${n%10===1&&n%100!==11?'место':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?'места':'мест'} на экране`)});
+}
+side.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.c;setHL(filt===k&&k!=='all'?'all':k)};
 
 /* map taps */
 let mode=null;
@@ -457,6 +496,7 @@ const num=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));r
 
 $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.f){qFilter=d.f;focusQ=null;render()}
+ if(d.gpsretry){closeSheet();follow=true;startGPS()}
  if(d.new){newDraft();openTab('new')}
  if(d.done)complete(d.done);
  if(d.force)complete(d.force,true);
