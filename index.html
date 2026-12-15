@@ -465,6 +465,7 @@ function nearPOI(ll,maxM=1500,limit=40){
 const lvlOf=xp=>{let l=1,need=100,acc=0;while(xp>=acc+need){acc+=need;l++;need=100+(l-1)*50}return{l,cur:xp-acc,need}};
 const lastDone=q=>q.log&&q.log.length?new Date(q.log[q.log.length-1]):null;
 function doneNow(q){const l=lastDone(q);if(!l)return false;if(q.repeat==='daily')return today(l)===today();if(q.repeat==='weekly')return weekKey(l)===weekKey();return false}
+function streakOf(days){const set=new Set(days||[]);let n=0;const d=new Date();if(!set.has(today()))d.setDate(d.getDate()-1);while(set.has(today(d))){n++;d.setDate(d.getDate()-1)}return n}
 function streak(){const set=new Set(S.days);let n=0;const d=new Date();if(!set.has(today()))d.setDate(d.getDate()-1);while(set.has(today(d))){n++;d.setDate(d.getDate()-1)}return n}
 const balance=()=>S.wallet.start==null?null:S.wallet.start+S.wallet.log.reduce((s,x)=>s+x.a,0);
 const weekSpent=()=>{const w=weekKey();return -S.wallet.log.filter(x=>x.a<0&&weekKey(new Date(x.ts))===w).reduce((s,x)=>s+x.a,0)};
@@ -493,7 +494,7 @@ function complete(id,force){const q=S.quests.find(q=>q.id===id);if(!q||q.status!
  if(paired()&&q.owner!==ME()&&q.owner!=='pair'){toast(`Это миссия для ${PL[q.owner].n==='Дария'?'Дарии':'Руслана'}`);return}
  const before=lvlOf(xpFor(ME())).l,pts=Math.max(1,Math.round(q.xp/10));
  q.log=(q.log||[]).concat(Date.now()).slice(-60);if(q.repeat==='once'){q.status='done';q.done=Date.now()}
- q.upd=Date.now();q.by=ME();pushQuest(q);
+ q.upd=Date.now();q.by=ME();pushQuest(q);if(!S.days.includes(today()))S.days.push(today());pushMe();
  if(!S.days.includes(today()))S.days.push(today());S.days=S.days.slice(-400);
  const done=S.quests.filter(x=>x.status==='done');if(done.length>300){const old=new Set(done.slice(0,done.length-300).map(x=>x.id));S.quests=S.quests.filter(x=>!old.has(x.id))}
  save();refreshMarkers();render();drawFog();
@@ -580,7 +581,7 @@ function renderStats(){const myS=statsFor(ME()),L=lvlOf(xpFor(ME())),done=S.ques
 }
 const num=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:null};
 
-$('#shBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+$('#shBody').addEventListener('click',e=>{const b=e.target.closest('button,[data-pstat]');if(!b)return;const d=b.dataset;
  if(d.f){qFilter=d.f;focusQ=null;render()}
  if(d.of){S.ofilt=d.of;save();render()}
  if(d.gpsretry){closeSheet();follow=true;startGPS()}
@@ -607,14 +608,17 @@ $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button');if(
  if(d.wstart){const v=num($('#wS').value);if(v==null){toast('Введи сумму');return}S.wallet.start=v;save();render()}
  if(d.wadd){const v=num($('#wA').value);if(!v||v<=0){toast('Введи сумму больше нуля');return}const nn=$('#wN').value.trim().slice(0,40);if(+d.wadd<0)addSpend(v,nn);else{S.wallet.log.push({a:v,n:nn,ts:Date.now()});save()}render()}
  if(d.wreset){if(d.sure){S.wallet={start:null,log:[]};save();render()}else{b.dataset.sure=1;b.textContent='Точно? История кошелька сотрётся'}}
- if(d.who){S.who=d.who;for(const q of S.quests)if(q.owner!=='pair')q.owner=d.who;save();render()}
+ if(d.who){const old=ME();S.who=d.who;for(const q of S.quests)if(q.owner===old)q.owner=d.who;save();render()}
+ if(d.pstat){pstatOf=d.pstat;tab='pstat';renderPstat()}
+ if(d.pback){openTab('stats')}
+ if(d.swapwho){if(d.sure){S.who=PARTNER();S.partner=null;save();pushMe();pull();refreshMarkers();drawFog();render();toast(`Теперь ты — ${PL[ME()].n}`)}else{b.dataset.sure=1;b.textContent=`Точно? Ты — ${PL[PARTNER()].n}?`}}
  if(d.mkpair)createPair();
  if(d.joincode){const v=$('#jc').value.trim();let code=v,as=null;try{const u=new URL(v);code=u.searchParams.get('pair')||'';as=u.searchParams.get('as')}catch(e){}if(joinRoom(code,as)){render();toast(`Вы в паре! Ты — ${PL[ME()].n}. Загружаю миссии…`)}}
  if(d.copycode)navigator.clipboard.writeText(fmtCode(S.room)).then(()=>toast('Код скопирован'),()=>toast('Не удалось скопировать'));
  if(d.copyinv)navigator.clipboard.writeText(inviteUrl()).then(()=>toast('Ссылка скопирована'),()=>toast('Не удалось скопировать'));
  if(d.shareinv){if(navigator.share)navigator.share({title:'Москва: Миссии',text:`${PL[ME()].n} зовёт тебя в пару`,url:inviteUrl()}).catch(()=>{});else navigator.clipboard.writeText(inviteUrl()).then(()=>toast('Ссылка скопирована'))}
  if(d.share){S.share=!S.share;save();pushMe();render();toast(S.share?'Партнёр видит тебя на карте':'Твоё место скрыто')}
- if(d.leave){if(d.sure){S.room=null;S.partner=null;save();refreshMarkers();drawFog();render();toast('Вы вышли из пары')}else{b.dataset.sure=1;b.textContent='Точно выйти?'}}
+ if(d.leave){if(d.sure){S.quests=S.quests.filter(q=>q.owner!==PARTNER());S.room=null;S.partner=null;save();refreshMarkers();drawFog();render();toast('Вы вышли из пары')}else{b.dataset.sure=1;b.textContent='Точно выйти?'}}
  if(d.api){S.api.key=$('#sK').value.trim();S.api.model=$('#sM').value;save();toast(S.api.key?'Ключ сохранён':'Ключ удалён')}
  if(d.export){const txt=JSON.stringify(S);navigator.clipboard.writeText(txt).then(()=>toast('Копия в буфере обмена. Сохрани её в Заметках'),()=>toast('Не удалось скопировать'))}
  if(b.id==='reset'){if(d.sure){const api=S.api,who=S.who;S=fresh();S.api=api;S.who=who;save();refreshMarkers();drawFog();render();toast('Новая игра')}else{b.dataset.sure=1;b.textContent='Точно? Прогресс сотрётся'}}
@@ -720,7 +724,7 @@ async function flush(){if(!pushQ.size||!paired())return;const items=[...pushQ.va
  const rows=items.map(x=>({room:S.room,id:x.id,kind:x.kind,data:x.data,updated_at:new Date().toISOString()}));
  try{await sb('POST','items?on_conflict=room,id',rows,{Prefer:'resolution=merge-duplicates,return=minimal'});syncState='ok'}catch(e){for(const x of items)if(!pushQ.has(x.id))pushQ.set(x.id,x);syncState='err';clearTimeout(pushT);pushT=setTimeout(flush,15000)}}
 function pushQuest(q){queuePush('q:'+q.id,'quest',q)}
-function pushMe(){queuePush('p:'+ME(),'player',{name:ME(),profile:S.profile,rev:S.rev.slice(-1500),walked:S.walked,pos:S.share&&gpsPos?gpsPos:null,posTs:Date.now()})}
+function pushMe(){queuePush('p:'+ME(),'player',{name:ME(),profile:S.profile,rev:S.rev.slice(-1500),walked:S.walked,days:S.days.slice(-120),seen:Date.now(),pos:S.share&&gpsPos?gpsPos:null,posTs:Date.now()})}
 function pushAll(){for(const q of S.quests)pushQuest(q);pushMe()}
 async function pull(){if(!paired()||!sbOK())return;
  try{const rows=await sb('GET','items?select=id,kind,data&room=eq.'+encodeURIComponent(S.room));syncState='ok';merge(rows||[])}catch(e){syncState='err'}}
@@ -733,7 +737,7 @@ function merge(rows){let ch=false;
   else if(r.kind==='player'&&x.name&&x.name!==ME()){if(JSON.stringify(S.partner)!==JSON.stringify(x)){S.partner=x;ch=true}}
   else if(r.kind==='player'&&x.name===ME()){if(!S.profile&&x.profile){S.profile=x.profile;S.onboarded=true;ch=true}if(Array.isArray(x.rev)&&x.rev.length>S.rev.length){S.rev=x.rev;ch=true}if((x.walked||0)>S.walked){S.walked=x.walked;ch=true}}
  }
- if(ch){try{localStorage.setItem('msk3',JSON.stringify(S))}catch(e){}refreshMarkers();drawFog();hud();if(tab==='quests'||tab==='stats')render()}
+ if(ch){try{localStorage.setItem('msk3',JSON.stringify(S))}catch(e){}refreshMarkers();drawFog();hud();if(tab==='quests'||tab==='stats')render();if(tab==='pstat')renderPstat()}
 }
 const fmtCode=c=>(c||'').replace(/(.{4})(?=.)/g,'$1-');
 const isApp=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
@@ -742,9 +746,24 @@ function randCode(){const a=new Uint8Array(12);crypto.getRandomValues(a);return[
 const inviteUrl=()=>location.origin+location.pathname+'?pair='+S.room+'&as='+PARTNER();
 function createPair(){if(!sbOK()){toast('Сервер пары ещё не настроен');return}S.room=randCode();save();pushAll();render();toast('Пара создана. Отправь ссылку')}
 function duoHTML(){const card=p=>{const pl=PL[p],x=xpFor(p),L=lvlOf(x),st=statsFor(p),top=Object.entries(st).sort((a,b)=>b[1]-a[1]).slice(0,3),dn=S.quests.reduce((n,q)=>n+(mine(q,p)?(q.log||[]).length:0),0);
-  return`<div style="--c:${pl.c}"><h3>${pl.n.toUpperCase()}</h3><div class="lvl">УРОВЕНЬ ${L.l} · ${dn} миссий</div><div class="xb"><i style="width:${Math.round(L.cur/L.need*100)}%"></i></div>${top.map(([k,v])=>`<div class="sk"><span>${CATS[k].n}</span><span>${v}</span></div>`).join('')}</div>`};
+  return`<div style="--c:${pl.c};cursor:pointer" data-pstat="${p}" role="button" tabindex="0"><h3>${pl.n.toUpperCase()}</h3><div class="lvl">УРОВЕНЬ ${L.l} · ${dn} миссий</div><div class="xb"><i style="width:${Math.round(L.cur/L.need*100)}%"></i></div>${top.map(([k,v])=>`<div class="sk"><span>${CATS[k].n}</span><span>${v}</span></div>`).join('')}<div class="sk" style="margin-top:6px;color:var(--c)"><span>Подробнее</span><span>›</span></div></div>`};
  const PLv=lvlOf(pairXp());
  return`<div class="duo">${card('ruslan')}${card('dariya')}</div><div class="couple"><b>ПАРА · УРОВЕНЬ ${PLv.l}</b><div class="xb" style="height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:6px"><i style="display:block;height:100%;width:${Math.round(PLv.cur/PLv.need*100)}%;background:var(--sun)"></i></div><p class="note">Парных миссий выполнено: ${S.quests.filter(q=>q.owner==='pair').reduce((n,q)=>n+(q.log||[]).length,0)}</p></div>`}
+let pstatOf='ruslan';
+function renderPstat(){const p=pstatOf,pl=PL[p],me=p===ME(),x=xpFor(p),L=lvlOf(x),st=statsFor(p),mx=Math.max(20,...Object.values(st)),
+ info=me?{walked:S.walked,rev:S.rev,days:S.days,seen:Date.now()}:(S.partner||{}),
+ done=S.quests.filter(q=>mine(q,p)&&(q.log||[]).length).sort((a,z)=>lastDone(z)-lastDone(a)),
+ cnt=done.reduce((n,q)=>n+(q.log||[]).length,0),mineCnt=S.quests.filter(q=>q.owner===p&&q.status==='active').length;
+ const seen=!me&&info.seen?Math.round((Date.now()-info.seen)/60000):null;
+ $('#shTitle').textContent=pl.n;
+ $('#shBody').innerHTML=`<div class="row" style="margin:0 0 8px"><button class="btn" data-pback="1">‹ Назад</button></div>
+ <div class="duo" style="grid-template-columns:1fr"><div style="--c:${pl.c}"><h3>${pl.n.toUpperCase()}</h3><div class="lvl">УРОВЕНЬ ${L.l} · ${L.cur} / ${L.need} опыта</div><div class="xb"><i style="width:${Math.round(L.cur/L.need*100)}%"></i></div>${seen!=null?`<p class="note">${seen<2?'Сейчас в игре':'Последний раз в игре: '+(seen<60?seen+' мин':seen<1440?Math.round(seen/60)+' ч':Math.round(seen/1440)+' дн')+' назад'}</p>`:''}</div></div>
+ <div class="big"><div><b>${cnt}</b><span>выполнений</span></div><div><b>${streakOf(info.days)}</b><span>дней подряд</span></div><div><b>${x}</b><span>всего опыта</span></div><div><b>${(info.rev||[]).length}</b><span>кварталов открыто</span></div><div><b>${((info.walked||0)/1000).toFixed(1).replace('.',',')}</b><span>км пройдено</span></div><div><b>${mineCnt}</b><span>личных активных</span></div></div>
+ <h4>Навыки</h4>${Object.entries(CATS).map(([k,c])=>{const v=st[k]||0;return`<div class="stat"><div class="top">${c.n}<span>ур. ${Math.floor(v/10)+1} · ${v} очк.</span></div><div class="bar2"><i style="width:${Math.min(100,v/mx*100)}%;background:${c.c}"></i></div></div>`}).join('')}
+ <h4>Последние миссии</h4>${done.slice(0,10).map(q=>`<div class="hist"><b>${esc(q.title)}${q.owner==='pair'?' ♥':''}</b><span>${lastDone(q).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})} · +${q.xp}</span></div>`).join('')||'<div class="empty">Пока ничего не выполнено</div>'}
+ ${me?'':'<p class="note" style="margin-top:14px">Кошелёк у каждого свой, его здесь не видно.</p>'}`;
+ $('#shBody').scrollTop=0;
+}
 function pairSettingsHTML(){
  if(!sbOK())return`<h4>Режим на двоих</h4><p class="note">Сервер для пары ещё не подключён.</p>`;
  if(!paired())return`<h4>Режим на двоих</h4><p class="note">Руслан и Дария: общие миссии, личные миссии друг друга и уровни обоих — на двух телефонах.</p>
@@ -757,12 +776,13 @@ function pairSettingsHTML(){
  ${isApp()?'':'<p class="note" style="color:var(--sun)">Ты сейчас в Safari. Приложение с экрана «Домой» хранит данные отдельно: открой его, зайди сюда и введи этот код — миссии подтянутся.</p>'}
  <label>Приглашение для ${PARTNER()==='dariya'?'Дарии':'Руслана'}</label><input readonly value="${esc(inviteUrl())}">
  <div class="row"><button class="btn t" data-shareinv="1">Отправить</button><button class="btn" data-copyinv="1">Скопировать</button></div>
+ <div class="row"><button class="btn" data-swapwho="1">Это не я — играть за ${PARTNER()==='dariya'?'Дарию':'Руслана'}</button></div>
  <div class="tog"><span>Показывать моё место на карте ${PARTNER()==='dariya'?'Дарии':'Руслана'}</span><button data-share="1" class="${S.share?'on':''}" aria-label="Показывать моё место"></button></div>
  <div class="row"><button class="btn" data-leave="1">Выйти из пары</button></div>`;
 }
 /* join by invite link */
 try{const u=new URL(location.href),pc=u.searchParams.get('pair'),as=u.searchParams.get('as');
- if(pc&&/^[a-z0-9]{8,40}$/.test(pc)){history.replaceState(null,'',location.pathname);setTimeout(()=>{if(joinRoom(pc,as)){toast(`Вы в паре! Ты — ${PL[ME()].n}`);openTab('stats');setTimeout(()=>{const e=document.getElementById('jc')||document.querySelector('[data-copycode]');e&&e.scrollIntoView({block:'center'})},350)}},800)}}catch(e){}
+ if(pc&&/^[a-z0-9]{8,40}$/.test(pc)){history.replaceState(null,'',location.pathname);setTimeout(()=>{if(S.room===pc&&as&&as!==ME()){toast(`Это приглашение для ${as==='dariya'?'Дарии':'Руслана'}. Ты остаёшься ${PL[ME()].n==='Руслан'?'Русланом':'Дарией'}`);return}if(joinRoom(pc,as)){toast(`Вы в паре! Ты — ${PL[ME()].n}`);openTab('stats');setTimeout(()=>{const e=document.getElementById('jc')||document.querySelector('[data-copycode]');e&&e.scrollIntoView({block:'center'})},350)}},800)}}catch(e){}
 setInterval(()=>{if(document.visibilityState==='visible')pull()},8000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
 setTimeout(pull,1500);
