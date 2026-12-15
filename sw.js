@@ -16,8 +16,10 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const tag = e.notification.tag || '';
+  const url = tag.startsWith('inv:') ? './?inv=' + encodeURIComponent(tag.slice(4)) : './';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) { if ('focus' in c) { c.postMessage({ type: 'open' }); return c.focus(); } }
-    return self.clients.openWindow('./');
+    for (const c of list) { if ('focus' in c) { c.postMessage({ type: 'open', tag }); return c.focus(); } }
+    return self.clients.openWindow(url);
   }));
 });
