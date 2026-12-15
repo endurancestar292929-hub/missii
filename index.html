@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Миссии">
+<meta name="theme-color" content="#0d1630">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Москва: Миссии</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d1630;--ink:#f4f6fb;--dim:#a9b3cc;--pink:#ff2d8a;--sun:#ffd84c;--mint:#7dffb0;--line:rgba(255,255,255,.12);--cap:Oswald,"Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+h1,h2,h3,h4{font-family:var(--cap);font-weight:600;line-height:1.05;margin:0;letter-spacing:.01em}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px}
+input,textarea,select{font:16px Rubik,sans-serif;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#map{position:fixed;inset:0;background:#e9edf3}
+#fog{position:absolute;left:0;top:0;pointer-events:none}
+.maplibregl-ctrl-attrib{font-size:10px}
+.maplibregl-ctrl-bottom-left{bottom:calc(env(safe-area-inset-bottom) + 2px)}
+.mm{display:grid;justify-items:center;cursor:pointer;width:44px;height:52px;position:relative}
+.mm .t{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 15px var(--cap);color:var(--pink);letter-spacing:.02em;text-shadow:-2px 0 #fff,2px 0 #fff,0 -2px #fff,0 2px #fff,-1.5px -1.5px #fff,1.5px 1.5px #fff,-1.5px 1.5px #fff,1.5px -1.5px #fff;pointer-events:none}
+.mm .r{position:absolute;left:50%;bottom:-20px;width:40px;height:40px;margin-left:-20px;border-radius:50%;border:2px dashed var(--pink);background:rgba(255,45,138,.16);pointer-events:none}
+.mm.off{opacity:.5}.mm.off .t,.mm.off .r{display:none}
+.mm svg{position:relative;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.far .mm .t,.far .mm .r{display:none}
+.me{width:30px;height:30px;position:relative}
+.me i{position:absolute;inset:-8px;border-radius:50%;background:rgba(255,45,138,.35);animation:pulse 1.8s ease-out infinite}
+.me b{position:absolute;inset:0;border-radius:50%;background:#14182a;border:2.5px solid #fff;display:grid;place-items:center;box-shadow:0 2px 4px rgba(0,0,0,.4)}
+.me b svg{transition:transform .3s}
+@keyframes pulse{from{transform:scale(.6);opacity:.8}to{transform:scale(1.6);opacity:0}}
+
+#top{position:fixed;left:0;right:0;top:0;z-index:7;background:rgba(13,22,48,.96);padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px 0}
+#clock{font:500 15px var(--cap)}
+.lv{display:flex;align-items:center;gap:8px;font:600 14px var(--cap);color:var(--dim)}
+.lv i{display:block;width:64px;height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}
+.lv i b{display:block;height:100%;background:var(--pink)}
+#wal{min-height:0;padding:0;font:600 20px var(--cap);color:#fff}
+#tabs{display:flex;justify-content:center;gap:2px;padding:0 6px}
+#tabs button{font:600 16px var(--cap);color:#d8deec;padding:0 11px;letter-spacing:.03em;position:relative}
+#tabs button[aria-selected=true]{color:var(--pink)}
+#tabs button[aria-selected=true]::after{content:"";position:absolute;left:11px;right:11px;bottom:6px;height:2px;background:var(--pink)}
+#cdot{position:absolute;top:8px;right:2px;width:8px;height:8px;border-radius:50%;background:var(--sun);display:none}
+
+#side{position:fixed;left:10px;top:calc(env(safe-area-inset-top) + 104px);z-index:4;background:rgba(13,22,48,.92);border-radius:6px;padding:4px 0;display:grid}
+#side button{width:46px;min-height:42px;display:grid;place-items:center;position:relative;color:#fff}
+#side svg{width:22px;height:22px}
+#side button.on::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;background:var(--pink);border-radius:2px}
+#side button.on{background:rgba(255,255,255,.08)}
+#side button:not(.on){opacity:.55}
+#legend{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 22px);z-index:4;display:grid;justify-items:end;gap:0}
+#legend button{display:flex;align-items:center;gap:8px;font:600 14px var(--cap);color:#fff;letter-spacing:.03em;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.5);min-height:40px;padding:0 2px}
+#legend button span{width:24px;height:24px;border-radius:50%;border:2px solid #fff;display:grid;place-items:center;font:600 14px Rubik;background:rgba(13,22,48,.7)}
+#legend button.on{color:var(--pink)}
+#hint{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 104px);background:var(--pink);color:#fff;font:600 15px var(--cap);letter-spacing:.03em;padding:8px 16px;border-radius:6px;display:none;white-space:nowrap;z-index:6}
+#start{position:fixed;left:68px;right:12px;top:calc(env(safe-area-inset-top) + 104px);background:rgba(13,22,48,.95);border-left:3px solid var(--pink);border-radius:6px;padding:14px;display:none;z-index:4}
+#start h3{font-size:20px;margin-bottom:4px}
+#start p{margin:0 0 10px;color:var(--dim);font-size:14px}
+
+#sheet{position:fixed;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top) + 88px);background:rgba(13,22,48,.97);border-top:1px solid var(--line);transform:translateY(105%);transition:transform .25s ease;z-index:5;display:flex;flex-direction:column;padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}
+#sheet.open{transform:none}
+.sh-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px 6px}
+.sh-head h2{font-size:28px;text-transform:uppercase}
+.sh-body{overflow-y:auto;padding:4px 18px 18px;flex:1;-webkit-overflow-scrolling:touch}
+.x{width:44px;border-radius:8px;background:rgba(255,255,255,.08);font-size:22px}
+.q{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.badge{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.4)}
+.q h3{font-size:19px;margin-bottom:3px}
+.q p{margin:0 0 8px;color:var(--dim);font-size:15px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--dim)}
+.meta b{color:var(--sun);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{padding:0 16px;border-radius:6px;background:rgba(255,255,255,.09);font:600 15px var(--cap);letter-spacing:.03em;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);min-height:44px;text-transform:uppercase}
+.btn.p{background:var(--pink);color:#fff}
+.btn.t{background:#fff;color:#0d1630}
+.btn:disabled{opacity:.45}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.seg button{padding:0 14px;border-radius:999px;background:rgba(255,255,255,.07);font-size:14px;color:var(--dim)}
+.seg button.on{background:#fff;color:#0d1630}
+.empty{color:var(--dim);padding:24px 0;text-align:center}
+label{display:block;font-size:14px;color:var(--dim);margin:14px 0 6px}
+h4{font-size:18px;margin:24px 0 6px;text-transform:uppercase}
+.note{font-size:13px;color:var(--dim);margin:6px 0 0}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:6px 0 8px}
+.big div{background:rgba(255,255,255,.06);border-radius:8px;padding:12px}
+.big b{display:block;font:600 24px var(--cap)}
+.big span{font-size:13px;color:var(--dim)}
+.stat{margin:12px 0}
+.stat .top{display:flex;justify-content:space-between;font-size:15px;margin-bottom:6px}
+.stat .top span{color:var(--dim)}
+.bar2{height:10px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar2 i{display:block;height:100%}
+.hist{font-size:14px;color:var(--dim);padding:9px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+.hist b{color:var(--ink);font-weight:500}
+.pos{color:var(--mint)!important}.neg{color:#ff8fae!important}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px}
+.chat{display:flex;flex-direction:column;gap:10px;padding-bottom:8px}
+.msg{max-width:86%;padding:10px 13px;border-radius:14px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.b{background:rgba(255,255,255,.08);border-bottom-left-radius:4px;align-self:flex-start}
+.msg.u{background:var(--pink);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+.msg .w{display:block;font:600 13px var(--cap);color:var(--pink);letter-spacing:.04em;margin-bottom:3px}
+.offer{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;background:rgba(0,0,0,.2)}
+.offer h3{font-size:17px;margin:0 0 3px;display:flex;gap:8px;align-items:center}
+.offer p{margin:0 0 6px;font-size:14px;color:var(--dim)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px}
+.chips button{flex:none;padding:0 14px;border-radius:999px;border:1px solid var(--line);font-size:14px;background:rgba(255,255,255,.04)}
+.composer{display:none;gap:8px;padding:8px 18px 0}
+.composer input{flex:1;min-height:48px}
+.composer button{width:52px;border-radius:8px;background:var(--pink);color:#fff;font:600 22px var(--cap)}
+.typing{color:var(--dim);font-size:14px}
+#pass{position:fixed;inset:0;z-index:20;display:none;place-items:center;text-align:center;background:rgba(13,22,48,.9);padding:24px}
+#pass.on{display:grid;animation:fade .3s ease}
+#pass h1{font:700 clamp(40px,12vw,68px)/1 var(--cap);color:var(--pink);text-shadow:0 3px 0 #fff}
+#pass p{font:600 22px var(--cap);color:#fff;margin:16px 0 4px}
+#pass small{color:var(--dim);font-size:15px}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 100px);transform:translateX(-50%);background:#fff;color:#0d1630;font:600 15px var(--cap);letter-spacing:.03em;padding:10px 16px;border-radius:6px;z-index:21;display:none;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header id="top">
+<div class="bar"><span id="clock">--:--</span><span class="lv">УР <b id="lvl" style="color:#fff">1</b><i><b id="xpb" style="width:0"></b></i><span id="xpt"></span></span><button id="wal">Кошелёк</button></div>
+<nav id="tabs" role="tablist">
+<button data-t="map" aria-selected="true">КАРТА</button>
+<button data-t="quests" aria-selected="false">МИССИИ</button>
+<button data-t="stats" aria-selected="false">СТАТЫ</button>
+<button data-t="chat" aria-selected="false">ДИСПЕТЧЕР<span id="cdot"></span></button>
+</nav>
+</header>
+
+<div id="side" aria-label="Фильтр миссий"></div>
+<div id="legend">
+<button id="me"><span>◎</span>ГДЕ Я</button>
+<button id="addB"><span>+</span>ДОБАВИТЬ МИССИЮ</button>
+<button id="fogB"><span>▒</span>ТУМАН</button>
+</div>
+<div id="hint"></div>
+<div id="start"><h3>ГОРОД В ТУМАНЕ</h3><p>Включи геолокацию: туман будет рассеиваться там, где ты реально ходишь. Потом поговори с Диспетчером, он выдаст первые миссии.</p><div class="row" style="margin-top:0"><button class="btn t" id="gpsB">Включить GPS</button><button class="btn p" id="startB">Диспетчер</button></div></div>
+
+<section id="sheet">
+<div class="sh-head"><h2 id="shTitle">Миссии</h2><button class="x" id="shClose" aria-label="Закрыть">×</button></div>
+<div class="sh-body" id="shBody"></div>
+<form class="composer" id="comp"><input id="inp" placeholder="Напиши Диспетчеру…" autocomplete="off" enterkeyhint="send"><button aria-label="Отправить">›</button></form>
+</section>
+<div id="pass" role="dialog" aria-label="Миссия выполнена"><div><h1>МИССИЯ<br>ВЫПОЛНЕНА</h1><p id="passR"></p><small id="passT"></small><br><br><small>Нажми, чтобы продолжить</small></div></div>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const rub=n=>(n<0?'−':'')+Math.abs(Math.round(n)).toLocaleString('ru-RU')+' ₽';
+const today=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const weekKey=(d=new Date())=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return today(x)};
+const dist=(a,b)=>{const R=6371000,r=Math.PI/180,dLa=(b[1]-a[1])*r,dLo=(b[0]-a[0])*r,h=Math.sin(dLa/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const fmtD=m=>m<1000?Math.round(m)+' м':(m/1000).toFixed(1).replace('.',',')+' км';
+
+const CATS={fit:{n:'Форма',c:'#ff2d8a'},soc:{n:'Люди',c:'#ffa24c'},cul:{n:'Кругозор',c:'#2fd3c0'},food:{n:'Еда',c:'#f2b705'},skill:{n:'Навыки',c:'#a98bff'},fin:{n:'Деньги',c:'#3fcf7f'}};
+const DIFF={easy:['Легко',30],mid:['Средне',60],hard:['Сложно',120]};
+const REP={once:'Один раз',daily:'Каждый день',weekly:'Каждую неделю'};
+const ICON={fit:'M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10',soc:'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 3-5 6-5s6 2 6 5M16.5 5.5a2.7 2.7 0 0 1 0 5.4M17 14c2.4.4 4 2.3 4 5',cul:'M3 9l9-5 9 5M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',food:'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M18 21V3c-2.5 1.5-4 4.5-4 8h4',skill:'M12 3.5l2.5 5.2 5.6.7-4.1 3.9 1.1 5.6L12 16.2 6.9 18.9 8 13.3 3.9 9.4l5.6-.7z',fin:'M8 20V4h6a4 4 0 0 1 0 8H6M6 16h9',all:'M4 5l5-2 6 2 5-2v16l-5 2-6-2-5 2zM9 3v16M15 5v16',
+ cafe:'M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v2M12 3v2',shop:'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',health:'M12 5v14M5 12h14',tree:'M12 21v-5M12 3l6 8h-3l4 5H5l4-5H6z',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',train:'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M8 21l2-4M16 21l-2-4',bed:'M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5M7 11h.01'};
+const icoSvg=(k,col)=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${col||'#fff'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]||ICON.skill}"/></svg>`;
+
+/* ---------- state ---------- */
+function fresh(){return{v:3,xp:0,stats:{fit:0,soc:0,cul:0,food:0,skill:0,fin:0},days:[],profile:'',onboarded:false,quests:[],rev:[],walked:0,fog:true,
+ wallet:{start:null,log:[]},api:{key:'',model:'claude-haiku-5-5'},
+ chat:[{r:'b',t:'На связи Диспетчер. Заданий пока не дам: сначала познакомимся, чтобы миссии были про твою жизнь.\n\nНачнём: какие у тебя цели на ближайший месяц? Здоровье, деньги, работа, новые места, привычки — что угодно.'}]}}
+let S=fresh();
+try{const o=JSON.parse(localStorage.getItem('msk3')||'null');if(o&&o.v===3)S=Object.assign(fresh(),o)}catch(e){}
+let st;function save(){clearTimeout(st);st=setTimeout(()=>{try{localStorage.setItem('msk3',JSON.stringify(S))}catch(e){toast('Память телефона переполнена')}},300);hud()}
+
+/* ---------- map style (GTA-like light) ---------- */
+const W=(a)=>['interpolate',['exponential',1.6],['zoom'],...a];
+const NAME=['coalesce',['get','name:ru'],['get','name']];
+const FONT=['Noto Sans Regular'],BOLD=['Noto Sans Bold'];
+const POI_GROUPS={
+ 'poi-food':['restaurant','fast_food','bar','beer','ice_cream','bakery'],
+ 'poi-cafe':['cafe'],
+ 'poi-shop':['shop','grocery','clothing_store','alcohol_shop','butcher','books','jewelry','furniture','hardware','mobile_phone','electronics','shoes','gift','florist','convenience','supermarket','department_store','cosmetics','toys'],
+ 'poi-health':['pharmacy','hospital','doctors','dentist','veterinary','clinic'],
+ 'poi-sport':['sports','stadium','fitness','fitness_centre','swimming','swimming_pool','pitch','golf','ice_rink'],
+ 'poi-culture':['museum','theatre','cinema','art_gallery','attraction','monument','castle','music','arts_centre','zoo','aquarium'],
+ 'poi-money':['bank','atm','bureau_de_change'],
+ 'poi-park':['park','garden','playground'],
+ 'poi-edu':['library','school','college','university','kindergarten'],
+ 'poi-bus':['bus','railway','tram','ferry_terminal'],
+ 'poi-hotel':['lodging','hotel','hostel']
+};
+const poiMatch=['match',['get','class']];for(const[k,arr]of Object.entries(POI_GROUPS))poiMatch.push(arr,k);poiMatch.push('');
+const ALLPOI=Object.values(POI_GROUPS).flat();
+const STYLE={version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+ sources:{omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
+ layers:[
+ {id:'bg',type:'background',paint:{'background-color':'#e9edf3'}},
+ {id:'landcover',type:'fill','source':'omt','source-layer':'landcover',filter:['in',['get','class'],['literal',['grass','wood','wetland','farmland','scrub']]],paint:{'fill-color':['match',['get','class'],'wood','#93d1b4','#a6dcc3']}},
+ {id:'landuse',type:'fill','source':'omt','source-layer':'landuse',filter:['in',['get','class'],['literal',['cemetery','stadium','pitch','playground','garden','grass','industrial','railway','commercial','retail','hospital','school','university','college']]],
+  paint:{'fill-color':['match',['get','class'],['cemetery','garden','grass'],'#a6dcc3',['stadium','pitch','playground'],'#b5e3cd',['industrial','railway'],'#dde0e8',['commercial','retail'],'#e5e2f0',['hospital'],'#f2e2ea','#ece7da']}},
+ {id:'park',type:'fill','source':'omt','source-layer':'park',paint:{'fill-color':'#a6dcc3','fill-outline-color':'#8ccbb0'}},
+ {id:'aeroway',type:'fill','source':'omt','source-layer':'aeroway',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#dde1ea'}},
+ {id:'water',type:'fill','source':'omt','source-layer':'water',paint:{'fill-color':'#36bdf0'}},
+ {id:'waterway',type:'line','source':'omt','source-layer':'waterway',paint:{'line-color':'#36bdf0','line-width':W([10,1,16,4])}},
+ {id:'building',type:'fill','source':'omt','source-layer':'building',minzoom:13,paint:{'fill-color':'#bccbe6','fill-outline-color':'#97acd6','fill-opacity':['interpolate',['linear'],['zoom'],13,.4,15,1]}},
+ {id:'path',type:'line','source':'omt','source-layer':'transportation',minzoom:15,filter:['==',['get','class'],'path'],paint:{'line-color':'#ffffff','line-width':1.4,'line-dasharray':[2,1.5]}},
+ {id:'rail',type:'line','source':'omt','source-layer':'transportation',minzoom:11,filter:['in',['get','class'],['literal',['rail','transit']]],paint:{'line-color':'#aab3c4','line-width':W([11,.6,16,2]),'line-dasharray':[3,2]}},
+ {id:'minor-case',type:'line','source':'omt','source-layer':'transportation',minzoom:13,filter:['in',['get','class'],['literal',['minor','service','tertiary']]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d0d6e1','line-width':W([13,1.5,16,9,18,24])}},
+ {id:'minor',type:'line','source':'omt','source-layer':'transportation',minzoom:13,filter:['in',['get','class'],['literal',['minor','service','tertiary']]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':W([13,.8,16,7,18,20])}},
+ {id:'main-case',type:'line','source':'omt','source-layer':'transportation',filter:['in',['get','class'],['literal',['primary','secondary']]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#bfc6d4','line-width':W([9,1,13,4,16,14,18,34])}},
+ {id:'main',type:'line','source':'omt','source-layer':'transportation',filter:['in',['get','class'],['literal',['primary','secondary']]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':W([9,.6,13,2.8,16,11,18,30])}},
+ {id:'hw-case',type:'line','source':'omt','source-layer':'transportation',filter:['in',['get','class'],['literal',['motorway','trunk']]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c2b27f','line-width':W([7,1.2,12,5,16,18,18,40])}},
+ {id:'hw',type:'line','source':'omt','source-layer':'transportation',filter:['in',['get','class'],['literal',['motorway','trunk']]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#f2e9cc','line-width':W([7,.7,12,3.5,16,15,18,35])}},
+ {id:'water-name',type:'symbol','source':'omt','source-layer':'water_name',layout:{'text-field':NAME,'text-font':FONT,'text-size':13},paint:{'text-color':'#ffffff','text-halo-color':'#1d8fc0','text-halo-width':1.2}},
+ {id:'road-name',type:'symbol','source':'omt','source-layer':'transportation_name',minzoom:14,layout:{'symbol-placement':'line','text-field':NAME,'text-font':FONT,'text-size':W([14,10,17,13])},paint:{'text-color':'#5b6580','text-halo-color':'#ffffff','text-halo-width':1.5}},
+ {id:'metro',type:'symbol','source':'omt','source-layer':'poi',minzoom:12,filter:['all',['==',['get','class'],'railway'],['in',['get','subclass'],['literal',['subway','station']]]],
+  layout:{'icon-image':'poi-metro','icon-size':.9,'icon-anchor':'bottom','text-field':['step',['zoom'],'',14,NAME],'text-font':BOLD,'text-size':12,'text-anchor':'top','text-offset':[0,.2],'text-optional':true,'icon-allow-overlap':false},paint:{'text-color':'#c62828','text-halo-color':'#fff','text-halo-width':1.6}},
+ {id:'poi-major',type:'symbol','source':'omt','source-layer':'poi',minzoom:14,maxzoom:16,filter:['all',['in',['get','class'],['literal',ALLPOI]],['<=',['get','rank'],8],['!=',['get','subclass'],'subway']],
+  layout:{'icon-image':poiMatch,'icon-anchor':'bottom','icon-size':.85,'text-field':'','symbol-sort-key':['get','rank']},paint:{}},
+ {id:'poi-all',type:'symbol','source':'omt','source-layer':'poi',minzoom:16,filter:['all',['in',['get','class'],['literal',ALLPOI]],['!=',['get','subclass'],'subway']],
+  layout:{'icon-image':poiMatch,'icon-anchor':'bottom','icon-size':.85,'text-field':NAME,'text-font':FONT,'text-size':11.5,'text-anchor':'top','text-offset':[0,.25],'text-max-width':8,'text-optional':true,'symbol-sort-key':['get','rank']},paint:{'text-color':'#2b3350','text-halo-color':'#ffffff','text-halo-width':1.6}},
+ {id:'place-small',type:'symbol','source':'omt','source-layer':'place',minzoom:12,filter:['in',['get','class'],['literal',['neighbourhood','quarter']]],layout:{'text-field':NAME,'text-font':BOLD,'text-size':W([12,12,16,16]),'text-max-width':8},paint:{'text-color':'#ffffff','text-halo-color':'rgba(32,42,72,.75)','text-halo-width':1.8}},
+ {id:'place-big',type:'symbol','source':'omt','source-layer':'place',minzoom:9,maxzoom:14,filter:['in',['get','class'],['literal',['suburb','borough','town','village']]],layout:{'text-field':NAME,'text-font':BOLD,'text-size':W([9,13,13,21]),'text-max-width':8},paint:{'text-color':'#ffffff','text-halo-color':'rgba(32,42,72,.8)','text-halo-width':2}}
+ ]};
+
+/* POI pin images drawn on canvas */
+const POI_LOOK={'poi-food':['#ffd84c','food','#1a2236'],'poi-cafe':['#ffd84c','cafe','#1a2236'],'poi-shop':['#ffffff','shop','#1a2236'],'poi-health':['#2fd3c0','health','#fff'],'poi-sport':['#ff2d8a','fit','#fff'],'poi-culture':['#a98bff','cul','#fff'],'poi-money':['#7dffb0','fin','#1a2236'],'poi-park':['#3fae6f','tree','#fff'],'poi-edu':['#ffffff','book','#1a2236'],'poi-bus':['#ffffff','train','#1a2236'],'poi-hotel':['#ffffff','bed','#1a2236']};
+function pinImage(bg,glyph,col,letter){
+ const r=2,w=30*r,h=36*r,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+ g.beginPath();const x=3*r,y=3*r,s=24*r,rad=6*r;
+ g.moveTo(x+rad,y);g.arcTo(x+s,y,x+s,y+s,rad);g.arcTo(x+s,y+s,x,y+s,rad);g.lineTo(w/2+4*r,y+s);g.lineTo(w/2,h-2*r);g.lineTo(w/2-4*r,y+s);g.arcTo(x,y+s,x,y,rad);g.arcTo(x,y,x+s,y,rad);g.closePath();
+ g.shadowColor='rgba(0,0,0,.3)';g.shadowBlur=3*r;g.shadowOffsetY=r;g.fillStyle=bg;g.fill();g.shadowColor='transparent';
+ g.lineWidth=1.6*r;g.strokeStyle='#1a2236';g.stroke();
+ if(letter){g.fillStyle=col;g.font=`700 ${16*r}px Arial`;g.textAlign='center';g.textBaseline='middle';g.fillText(letter,w/2,y+s/2+r)}
+ else{g.save();g.translate(x+4*r,y+4*r);g.scale(16*r/24,16*r/24);g.strokeStyle=col;g.lineWidth=2.4;g.lineCap='round';g.lineJoin='round';g.stroke(new Path2D(ICON[glyph]));g.restore()}
+ return g.getImageData(0,0,w,h);
+}
+
+/* ---------- map ---------- */
+const map=new maplibregl.Map({container:'map',style:STYLE,center:[37.6176,55.7558],zoom:11.3,attributionControl:{compact:true},pitchWithRotate:false,dragRotate:false,maxPitch:0});
+map.touchZoomRotate.disableRotation();
+map.on('styleimagemissing',e=>{if(e.id==='')map.addImage('',{width:1,height:1,data:new Uint8Array(4)})});
+map.on('load',()=>{for(const[k,[bg,gl,col]]of Object.entries(POI_LOOK))if(!map.hasImage(k))map.addImage(k,pinImage(bg,gl,col),{pixelRatio:2});
+ if(!map.hasImage('poi-metro'))map.addImage('poi-metro',pinImage('#e53935',null,'#fff','М'),{pixelRatio:2});
+ if(!map.hasImage(''))map.addImage('',{width:1,height:1,data:new Uint8Array(4)});
+ drawFog();});
+map.on('error',e=>{if(!navigator.onLine)toast('Нет интернета: карта не подгрузится')});
+
+/* fog of war */
+const fog=document.createElement('canvas');fog.id='fog';map.getCanvasContainer().insertBefore(fog,map.getCanvasContainer().firstChild.nextSibling);
+const fctx=fog.getContext('2d');
+const hsh=(x,y)=>{const h=Math.sin(x*12.9898+y*78.233)*43758.5453;return h-Math.floor(h)};
+function drawFog(){
+ const cvs=map.getCanvas(),w=cvs.clientWidth,h=cvs.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
+ if(fog.width!==Math.round(w*dpr)){fog.width=Math.round(w*dpr);fog.height=Math.round(h*dpr);fog.style.width=w+'px';fog.style.height=h+'px'}
+ fctx.setTransform(dpr,0,0,dpr,0,0);fctx.clearRect(0,0,w,h);if(!S.fog)return;
+ fctx.globalCompositeOperation='source-over';fctx.fillStyle='rgba(18,28,58,.86)';fctx.fillRect(0,0,w,h);
+ fctx.globalCompositeOperation='destination-out';fctx.fillStyle='#000';
+ const c=map.getCenter(),p0=map.project(c),pr=map.project([c.lng+450/(111320*Math.cos(c.lat*Math.PI/180)),c.lat]),R=Math.abs(pr.x-p0.x);
+ const pts=S.rev.concat(S.quests.filter(q=>(q.log||[]).length&&q.lat!=null).map(q=>[q.lon,q.lat]));
+ if(!pts.length&&!gpsPos)pts.push([37.6175,55.7520]);
+ if(gpsPos)pts.push(gpsPos);
+ for(const[lo,la]of pts){const p=map.project([lo,la]);if(p.x<-R*2||p.y<-R*2||p.x>w+R*2||p.y>h+R*2)continue;
+  fctx.beginPath();for(let i=0;i<8;i++){const a=i/8*Math.PI*2+hsh(lo,la)*2,r=R*(.85+hsh(lo+i,la-i)*.5),x=p.x+Math.cos(a)*r,y=p.y+Math.sin(a)*r;i?fctx.lineTo(x,y):fctx.moveTo(x,y)}fctx.closePath();fctx.fill()}
+ fctx.globalCompositeOperation='source-over';
+}
+map.on('render',drawFog);
+map.on('zoom',()=>document.body.classList.toggle('far',map.getZoom()<13.5));
+document.body.classList.toggle('far',true);
+
+/* ---------- GPS ---------- */
+let gpsPos=null,gpsWatch=null,heading=null,meMarker=null,follow=true,lastFix=null;
+function meEl(){const d=document.createElement('div');d.className='me';d.innerHTML='<i></i><b><svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2L20 21L12 16L4 21Z" fill="#fff"/></svg></b>';return d}
+function startGPS(){
+ if(!('geolocation' in navigator)){toast('Геолокация недоступна');return}
+ if(gpsWatch!=null){if(gpsPos)map.easeTo({center:gpsPos,zoom:Math.max(map.getZoom(),15.5)});return}
+ toast('Ищу тебя…');
+ gpsWatch=navigator.geolocation.watchPosition(p=>{
+  const ll=[p.coords.longitude,p.coords.latitude],acc=p.coords.accuracy||999;
+  const first=!gpsPos;gpsPos=ll;
+  if(p.coords.heading!=null&&!isNaN(p.coords.heading))heading=p.coords.heading;
+  if(!meMarker){meMarker=new maplibregl.Marker({element:meEl()}).setLngLat(ll).addTo(map)}else meMarker.setLngLat(ll);
+  if(heading!=null)meMarker.getElement().querySelector('svg').style.transform=`rotate(${heading}deg)`;
+  if(acc<80){
+   if(lastFix){const d=dist(lastFix,ll);if(d>8&&d<300){S.walked+=d;lastFix=ll}else if(d>=300)lastFix=ll}else lastFix=ll;
+   if(!S.rev.some(r=>dist(r,ll)<180)){S.rev.push(ll);if(S.rev.length>4000)S.rev=S.rev.slice(-4000);if(!S.days.includes(today()))S.days.push(today());save();toast('Новый квартал открыт')}
+  }
+  if(first){map.easeTo({center:ll,zoom:15.5});hud()}else if(follow&&tab==='map'&&mode==null&&!dragging)map.easeTo({center:ll,duration:600});
+  refreshMarkers();drawFog();
+ },e=>{gpsWatch=null;toast(e.code===1?'Доступ к геолокации запрещён. Включи его в Настройках → Safari → Геолокация':'Не удалось определить место');hud()},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+ try{localStorage.setItem('msk3-gps','1')}catch(e){}
+}
+let dragging=false;map.on('dragstart',()=>{dragging=true;follow=false});map.on('dragend',()=>dragging=false);
+
+/* ---------- mission markers ---------- */
+let markers=[],filt='all';
+function refreshMarkers(){
+ for(const m of markers)m.remove();markers=[];
+ for(const q of S.quests.filter(q=>q.status==='active'&&q.lat!=null&&(filt==='all'||q.cat===filt))){
+  const c=CATS[q.cat]||CATS.skill,d=document.createElement('div');d.className='mm'+(doneNow(q)?' off':'');
+  d.innerHTML=`<div class="r"></div><div class="t"></div><svg width="40" height="50" viewBox="-20 -46 40 50"><path d="M0 0C-4 -6 -15 -11 -15 -24A15 15 0 1 1 15 -24C15 -11 4 -6 0 0Z" fill="${c.c}" stroke="#fff" stroke-width="2.5"/><g transform="translate(-8.4 -32.4) scale(.7)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[q.cat]||ICON.skill}"/></g></svg>`;
+  d.querySelector('.t').textContent=q.title.toUpperCase();
+  d.addEventListener('click',e=>{e.stopPropagation();openQuest(q.id)});
+  markers.push(new maplibregl.Marker({element:d,anchor:'bottom'}).setLngLat([q.lon,q.lat]).addTo(map));
+ }
+}
+/* side filter */
+const side=$('#side');
+side.innerHTML=[['all','Все миссии'],...Object.entries(CATS).map(([k,c])=>[k,c.n])].map(([k,n])=>`<button data-c="${k}" aria-label="${n}" class="${k==='all'?'on':''}">${icoSvg(k)}</button>`).join('');
+side.onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.c;side.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));refreshMarkers();toast(filt==='all'?'Все миссии':CATS[filt].n)};
+
+/* map taps */
+let mode=null;
+map.on('click',e=>{const ll=[e.lngLat.lng,e.lngLat.lat];
+ if(mode==='pick'){draft.lon=ll[0];draft.lat=ll[1];const f=nearPOI(ll,120)[0];if(!draft.place||draft.autoPlace){draft.place=f?f.name:'Точка на карте';draft.autoPlace=true}endMode();openTab('new');return}
+ const fs=map.queryRenderedFeatures(e.point,{layers:['poi-all','poi-major','metro']});
+ if(fs.length){const f=fs[0],n=f.properties['name:ru']||f.properties.name;if(n)toast(n)}
+});
+function startMode(m,txt){mode=m;$('#hint').textContent=txt;$('#hint').style.display='block';closeSheet();hud()}
+function endMode(){mode=null;$('#hint').style.display='none';hud()}
+$('#me').onclick=()=>{follow=true;startGPS()};
+$('#gpsB').onclick=()=>{follow=true;startGPS()};
+$('#addB').onclick=()=>{newDraft();openTab('new')};
+$('#fogB').onclick=()=>{S.fog=!S.fog;$('#fogB').classList.toggle('on',!S.fog);save();drawFog();toast(S.fog?'Туман включён':'Туман выключен')};
+$('#fogB').classList.toggle('on',!S.fog);
+$('#startB').onclick=()=>openTab('chat');
+$('#wal').onclick=()=>{openTab('stats');setTimeout(()=>{const w=document.getElementById('wallet');w&&w.scrollIntoView({block:'start'})},280)};
+
+/* real places near a point, from loaded map tiles */
+function nearPOI(ll,maxM=1500,limit=40){
+ let fs=[];try{fs=map.querySourceFeatures('omt',{sourceLayer:'poi'})}catch(e){}
+ const seen=new Set(),out=[];
+ for(const f of fs){const n=f.properties['name:ru']||f.properties.name;if(!n||f.geometry.type!=='Point')continue;const c=f.geometry.coordinates,k=n+c[0].toFixed(4);if(seen.has(k))continue;seen.add(k);
+  const d=dist(ll,c);if(d<=maxM)out.push({name:n,cls:f.properties.class,sub:f.properties.subclass,lon:c[0],lat:c[1],d})}
+ return out.sort((a,b)=>a.d-b.d).slice(0,limit);
+}
+
+/* ---------- game logic ---------- */
+const lvlOf=xp=>{let l=1,need=100,acc=0;while(xp>=acc+need){acc+=need;l++;need=100+(l-1)*50}return{l,cur:xp-acc,need}};
+const lastDone=q=>q.log&&q.log.length?new Date(q.log[q.log.length-1]):null;
+function doneNow(q){const l=lastDone(q);if(!l)return false;if(q.repeat==='daily')return today(l)===today();if(q.repeat==='weekly')return weekKey(l)===weekKey();return false}
+function streak(){const set=new Set(S.days);let n=0;const d=new Date();if(!set.has(today()))d.setDate(d.getDate()-1);while(set.has(today(d))){n++;d.setDate(d.getDate()-1)}return n}
+const balance=()=>S.wallet.start==null?null:S.wallet.start+S.wallet.log.reduce((s,x)=>s+x.a,0);
+const monthSum=sign=>{const m=today().slice(0,7);return S.wallet.log.filter(x=>today(new Date(x.ts)).slice(0,7)===m&&Math.sign(x.a)===sign).reduce((s,x)=>s+x.a,0)};
+const qDist=q=>gpsPos&&q.lat!=null?dist(gpsPos,[q.lon,q.lat]):null;
+const NEAR=250;
+
+function hud(){const L=lvlOf(S.xp);$('#lvl').textContent=L.l;$('#xpb').style.width=Math.round(L.cur/L.need*100)+'%';
+ const s=streak();$('#xpt').textContent=s?`СЕРИЯ ${s}`:'';
+ const b=balance();$('#wal').textContent=b==null?'Кошелёк':rub(b);
+ const show=!$('#sheet').classList.contains('open')&&!mode&&(!gpsPos||!S.quests.some(q=>q.status==='active'));
+ $('#start').style.display=show?'block':'none';
+ $('#gpsB').style.display=gpsWatch!=null?'none':'';
+ $('#start h3').textContent=gpsWatch!=null?'КАРТА ПОКА ПУСТАЯ':'ГОРОД В ТУМАНЕ';
+ $('#start p').textContent=gpsWatch!=null?'Поговори с Диспетчером: он узнает твои цели и выдаст первые миссии. Или добавь свою.':'Включи геолокацию: туман будет рассеиваться там, где ты реально ходишь. Потом поговори с Диспетчером, он выдаст первые миссии.';
+}
+const tick=()=>{const d=new Date();$('#clock').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};tick();setInterval(tick,20000);
+
+function complete(id,force){const q=S.quests.find(q=>q.id===id);if(!q||q.status!=='active'||doneNow(q))return;
+ const d=qDist(q);
+ if(d!=null&&d>NEAR&&!force){toast(`Ты в ${fmtD(d)} от места. Подойди ближе`);return}
+ const before=lvlOf(S.xp).l,pts=Math.max(1,Math.round(q.xp/10));
+ q.log=(q.log||[]).concat(Date.now()).slice(-60);if(q.repeat==='once'){q.status='done';q.done=Date.now()}
+ S.xp+=q.xp;S.stats[q.cat]=(S.stats[q.cat]||0)+pts;
+ if(!S.days.includes(today()))S.days.push(today());S.days=S.days.slice(-400);
+ const done=S.quests.filter(x=>x.status==='done');if(done.length>80){const old=new Set(done.slice(0,done.length-80).map(x=>x.id));S.quests=S.quests.filter(x=>!old.has(x.id))}
+ save();refreshMarkers();render();drawFog();
+ $('#passR').textContent=`+${q.xp} опыта · ${CATS[q.cat].n} +${pts}`;$('#passT').textContent=q.title+(q.repeat!=='once'?` · снова доступно ${q.repeat==='daily'?'завтра':'на следующей неделе'}`:'');$('#pass').classList.add('on');
+ const after=lvlOf(S.xp).l;if(after>before)setTimeout(()=>toast('Новый уровень: '+after),900);
+}
+$('#pass').onclick=()=>$('#pass').classList.remove('on');
+function drop(id){S.quests=S.quests.filter(q=>q.id!==id);save();refreshMarkers();render()}
+function accept(q){q.status='active';q.ts=Date.now();q.log=[];S.quests.push(q);save();refreshMarkers();toast(q.lat!=null?'Метка на карте: '+q.title:'Добавлено: '+q.title)}
+let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2800)}
+
+/* ---------- sheet ---------- */
+let tab='map',qFilter='active',focusQ=null,draft=null;
+const TITLES={quests:'Миссии',stats:'Статистика',chat:'Диспетчер',new:'Своя миссия'};
+function setSel(t){document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===(t==='new'?'quests':t)))}
+function openTab(t){if(mode)endMode();tab=t;setSel(t);if(t==='map'){closeSheet();return}$('#sheet').classList.add('open');if(t==='chat')$('#cdot').style.display='none';render()}
+function closeSheet(){$('#sheet').classList.remove('open');tab='map';focusQ=null;setSel('map');$('#comp').style.display='none';hud()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>openTab(b.dataset.t));
+$('#shClose').onclick=closeSheet;
+function openQuest(id){focusQ=id;qFilter='active';openTab('quests')}
+
+const routeUrl=q=>`https://yandex.ru/maps/?rtext=${gpsPos?gpsPos[1].toFixed(5)+','+gpsPos[0].toFixed(5):''}~${q.lat.toFixed(5)},${q.lon.toFixed(5)}&rtt=pd`;
+function qCard(q){const c=CATS[q.cat]||CATS.skill,dn=doneNow(q),cnt=(q.log||[]).length,d=qDist(q),far=d!=null&&d>NEAR;
+ return`<div class="q" id="q-${esc(q.id)}"><div class="badge" style="background:${c.c}">${icoSvg(q.cat)}</div><div><h3>${esc(q.title)}</h3>${q.desc?`<p>${esc(q.desc)}</p>`:''}
+ <div class="meta"><b>+${+q.xp||0} опыта</b><span>${c.n}</span>${q.repeat!=='once'?`<span>${REP[q.repeat]} · сделано ${cnt} раз</span>`:''}<span>${esc(q.lat!=null?q.place:'Без места')}</span>${q.status==='active'&&d!=null?`<span>${fmtD(d)} от тебя</span>`:''}<span>${q.src==='me'?'Своя':'От Диспетчера'}</span></div>
+ ${q.status==='active'?`<div class="row"><button class="btn p" data-done="${esc(q.id)}" ${dn?'disabled':''}>${dn?(q.repeat==='daily'?'Сегодня готово':'На неделе готово'):far?'Подойди ближе':'Выполнено'}</button>${q.lat!=null?`<button class="btn" data-show="${esc(q.id)}">На карте</button><a class="btn" href="${esc(routeUrl(q))}" target="_blank" rel="noopener">Маршрут</a>`:''}<button class="btn" data-drop="${esc(q.id)}">Удалить</button></div>${far&&!dn?`<p class="note">Засчитается, когда будешь ближе ${NEAR} м к месту. <button class="btn" style="min-height:32px;padding:0 10px;font-size:13px" data-force="${esc(q.id)}">Засчитать без проверки</button></p>`:''}`:`<div class="meta" style="margin-top:6px"><span>Выполнено ${new Date(q.done||q.ts).toLocaleDateString('ru-RU')}</span></div>`}</div></div>`}
+
+function render(){
+ const body=$('#shBody');$('#shTitle').textContent=TITLES[tab]||'';$('#comp').style.display=tab==='chat'?'flex':'none';hud();
+ if(tab==='quests'){
+  let list=S.quests.filter(q=>q.status===qFilter);
+  if(qFilter==='active')list.sort((a,b)=>doneNow(a)-doneNow(b)||((qDist(a)??1e9)-(qDist(b)??1e9)));else list=list.slice().reverse();
+  if(focusQ){const i=list.findIndex(q=>q.id===focusQ);if(i>0)list.unshift(list.splice(i,1)[0])}
+  body.innerHTML=`<div class="row" style="margin:0 0 10px"><button class="btn p" data-new="1">+ Своя миссия или привычка</button></div><div class="seg"><button data-f="active" class="${qFilter==='active'?'on':''}">Активные</button><button data-f="done" class="${qFilter==='done'?'on':''}">Пройденные</button></div>`+
+   (list.length?list.map(qCard).join(''):`<div class="empty">${qFilter==='active'?'Активных миссий нет. Добавь свою или поговори с Диспетчером.':'Пока ничего не пройдено.'}</div>`);
+  if(focusQ){const e=document.getElementById('q-'+focusQ);e&&e.scrollIntoView({block:'start'})}
+ }
+ if(tab==='stats')renderStats();
+ if(tab==='chat')renderChat();
+ if(tab==='new')renderForm();
+}
+
+/* ---------- own mission form ---------- */
+function newDraft(){draft={title:'',desc:'',cat:'fit',diff:'mid',repeat:'once',place:'',lat:null,lon:null,autoPlace:false}}
+function renderForm(){if(!draft)newDraft();const d=draft;
+ $('#shBody').innerHTML=`
+ <label for="fT">Название</label><input id="fT" maxlength="60" placeholder="Например: Тренировка в зале" value="${esc(d.title)}">
+ <label for="fD">Что именно сделать</label><textarea id="fD" rows="2" maxlength="240" placeholder="Конкретно и проверяемо: 40 минут, 3 подхода, 20 страниц">${esc(d.desc)}</textarea>
+ <label>Категория</label><div class="seg" data-g="cat">${Object.entries(CATS).map(([k,c])=>`<button data-v="${k}" class="${d.cat===k?'on':''}">${c.n}</button>`).join('')}</div>
+ <label>Сложность</label><div class="seg" data-g="diff">${Object.entries(DIFF).map(([k,v])=>`<button data-v="${k}" class="${d.diff===k?'on':''}">${v[0]} · ${v[1]} оп.</button>`).join('')}</div>
+ <label>Повтор</label><div class="seg" data-g="repeat">${Object.entries(REP).map(([k,v])=>`<button data-v="${k}" class="${d.repeat===k?'on':''}">${v}</button>`).join('')}</div>
+ <label>Место</label>
+ <div class="row" style="margin-top:0"><button class="btn t" data-pick="1">${d.lat!=null?'Изменить точку':'Выбрать на карте'}</button>${gpsPos?'<button class="btn" data-here="1">Где я сейчас</button>':''}</div>
+ ${d.lat!=null?`<input id="fP" style="margin-top:8px" maxlength="60" value="${esc(d.place)}" aria-label="Название места"><div class="row"><button class="btn" data-noplace="1">Убрать место</button></div>`:`<p class="note">Без места: миссия будет в списке, но не на карте. Подходит для дел дома.</p>`}
+ <div class="row" style="margin-top:20px"><button class="btn p" data-save="1" style="flex:1">Добавить миссию</button></div>`;
+ $('#shBody').oninput=()=>{d.title=$('#fT').value;d.desc=$('#fD').value;const p=$('#fP');if(p){d.place=p.value;d.autoPlace=false}};
+}
+
+/* ---------- stats, wallet, settings ---------- */
+function renderStats(){const L=lvlOf(S.xp),done=S.quests.reduce((n,q)=>n+(q.log||[]).length,0),mx=Math.max(20,...Object.values(S.stats)),b=balance(),log=S.wallet.log.slice(-10).reverse();
+ $('#shBody').innerHTML=`<div class="big"><div><b>${L.l}</b><span>уровень</span></div><div><b>${done}</b><span>выполнений</span></div><div><b>${streak()}</b><span>дней подряд</span></div><div><b>${S.xp}</b><span>всего опыта</span></div><div><b>${S.rev.length}</b><span>кварталов открыто</span></div><div><b>${(S.walked/1000).toFixed(1).replace('.',',')}</b><span>км пройдено</span></div></div>
+ <h4>Навыки</h4>${Object.entries(CATS).map(([k,c])=>{const v=S.stats[k]||0;return`<div class="stat"><div class="top">${c.n}<span>ур. ${Math.floor(v/10)+1} · ${v} очк.</span></div><div class="bar2"><i style="width:${Math.min(100,v/mx*100)}%;background:${c.c}"></i></div></div>`}).join('')}
+ <h4 id="wallet">Кошелёк</h4>
+ ${b==null?`<p class="note">Укажи, сколько у тебя сейчас денег. Дальше записывай доходы и расходы, и баланс будет виден наверху.</p><div class="two" style="margin-top:8px"><input id="wS" inputmode="decimal" placeholder="Сумма, ₽"><button class="btn t" data-wstart="1">Сохранить</button></div>`:
+ `<div class="big"><div><b class="pos">${rub(b)}</b><span>баланс</span></div><div><b class="pos">${rub(monthSum(1))}</b><span>доход за месяц</span></div><div><b class="neg">${rub(-monthSum(-1))}</b><span>расход за месяц</span></div></div>
+ <div class="two"><input id="wA" inputmode="decimal" placeholder="Сумма, ₽"><input id="wN" maxlength="40" placeholder="На что / откуда"></div>
+ <div class="row"><button class="btn p" data-wadd="-1" style="flex:1">Расход</button><button class="btn t" data-wadd="1" style="flex:1">Доход</button></div>
+ ${log.map(x=>`<div class="hist"><b>${esc(x.n||(x.a>0?'Доход':'Расход'))}</b><span class="${x.a>0?'pos':'neg'}">${x.a>0?'+':''}${rub(x.a)} · ${new Date(x.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span></div>`).join('')}
+ <div class="row"><button class="btn" data-wreset="1">Задать баланс заново</button></div>`}
+ <h4>Последние миссии</h4>${S.quests.filter(q=>(q.log||[]).length).sort((a,z)=>lastDone(z)-lastDone(a)).slice(0,8).map(q=>`<div class="hist"><b>${esc(q.title)}</b><span>+${q.xp} оп.</span></div>`).join('')||'<div class="empty">Здесь появится история</div>'}
+ <h4 id="settings">Настройки</h4>
+ <label for="sK">Ключ Anthropic API для Диспетчера</label><input id="sK" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(S.api.key)}">
+ <label for="sM">Модель</label><select id="sM"><option value="claude-haiku-5-5" ${S.api.model==='claude-haiku-5-5'?'selected':''}>Haiku — быстро и дёшево</option><option value="claude-sonnet-5-5" ${S.api.model==='claude-sonnet-5-5'?'selected':''}>Sonnet — умнее, дороже</option></select>
+ <p class="note">Ключ хранится только на этом телефоне и отправляется только в Anthropic. Без ключа Диспетчер работает на заготовках.</p>
+ <div class="row"><button class="btn t" data-api="1">Сохранить ключ</button><button class="btn" data-export="1">Скопировать резервную копию</button></div>
+ <div class="row"><button class="btn" id="reset">Начать игру заново</button></div>`;
+}
+const num=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:null};
+
+$('#shBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.f){qFilter=d.f;focusQ=null;render()}
+ if(d.new){newDraft();openTab('new')}
+ if(d.done)complete(d.done);
+ if(d.force)complete(d.force,true);
+ if(d.drop){if(d.sure)drop(d.drop);else{b.dataset.sure=1;b.textContent='Точно удалить?'}}
+ if(d.show){const q=S.quests.find(q=>q.id===d.show);closeSheet();follow=false;map.easeTo({center:[q.lon,q.lat],zoom:Math.max(map.getZoom(),15.5)})}
+ if(d.acc){const o=offers.get(d.acc);if(o){accept(o);offers.delete(d.acc);renderChat()}}
+ if(d.accall){for(const id of d.accall.split(',')){const o=offers.get(id);if(o){accept(o);offers.delete(id)}}renderChat()}
+ if(d.chip)send(d.chip);
+ if(b.parentElement.dataset.g&&d.v){draft[b.parentElement.dataset.g]=d.v;[...b.parentElement.children].forEach(x=>x.classList.toggle('on',x===b))}
+ if(d.pick)startMode('pick','Нажми на карту, где будет миссия');
+ if(d.here){draft.lon=gpsPos[0];draft.lat=gpsPos[1];const f=nearPOI(gpsPos,80)[0];draft.place=f?f.name:'Моё место';renderForm()}
+ if(d.noplace){draft.lat=draft.lon=null;draft.place='';renderForm()}
+ if(d.save){if(!draft.title.trim()){toast('Дай миссии название');$('#fT').focus();return}
+  const q={id:uid(),title:draft.title.trim().slice(0,60),desc:draft.desc.trim().slice(0,240),cat:draft.cat,xp:DIFF[draft.diff][1],repeat:draft.repeat,place:draft.lat!=null?(draft.place||'Точка на карте'):'',lat:draft.lat,lon:draft.lon,src:'me'};
+  accept(q);draft=null;qFilter='active';if(q.lat!=null){closeSheet();follow=false;map.easeTo({center:[q.lon,q.lat],zoom:Math.max(map.getZoom(),15)})}else openTab('quests')}
+ if(d.wstart){const v=num($('#wS').value);if(v==null){toast('Введи сумму');return}S.wallet.start=v;save();render()}
+ if(d.wadd){const v=num($('#wA').value);if(!v||v<=0){toast('Введи сумму больше нуля');return}S.wallet.log.push({a:v*+d.wadd,n:$('#wN').value.trim().slice(0,40),ts:Date.now()});S.wallet.log=S.wallet.log.slice(-500);save();render()}
+ if(d.wreset){if(d.sure){S.wallet={start:null,log:[]};save();render()}else{b.dataset.sure=1;b.textContent='Точно? История кошелька сотрётся'}}
+ if(d.api){S.api.key=$('#sK').value.trim();S.api.model=$('#sM').value;save();toast(S.api.key?'Ключ сохранён':'Ключ удалён')}
+ if(d.export){const txt=JSON.stringify(S);navigator.clipboard.writeText(txt).then(()=>toast('Копия в буфере обмена. Сохрани её в Заметках'),()=>toast('Не удалось скопировать'))}
+ if(b.id==='reset'){if(d.sure){const api=S.api;S=fresh();S.api=api;save();refreshMarkers();drawFog();render();toast('Новая игра')}else{b.dataset.sure=1;b.textContent='Точно? Прогресс сотрётся'}}
+});
+
+/* ---------- dispatcher ---------- */
+const offers=new Map();let busy=false;
+function renderChat(){const body=$('#shBody');
+ const chips=S.onboarded?['Дай миссии рядом','Что-то на вечер','Миссия на выходные','Помоги с деньгами','Сделай мне привычку']:[];
+ body.innerHTML=`${S.api.key?'':'<p class="note" style="margin:0 0 10px">Диспетчер сейчас на заготовках. Вставь ключ API в Статы → Настройки, и он заговорит по-настоящему.</p>'}<div class="chat">${S.chat.map(m=>{const live=(m.offers||[]).filter(id=>offers.has(id));
+  const o=(m.offers||[]).map(id=>{const q=offers.get(id);if(!q)return'';const c=CATS[q.cat]||CATS.skill;
+   return`<div class="offer"><h3 style="color:${c.c}"><span class="badge" style="background:${c.c};width:30px;height:30px;flex:none">${icoSvg(q.cat)}</span>${esc(q.title)}</h3><p>${esc(q.desc)}</p><div class="meta"><b>+${q.xp} опыта</b><span>${esc(q.lat!=null?q.place:'Без места')}</span>${q.repeat!=='once'?`<span>${REP[q.repeat]}</span>`:''}</div><div class="row"><button class="btn t" data-acc="${esc(id)}">Принять</button></div></div>`}).join('');
+  return`<div class="msg ${m.r==='u'?'u':'b'}">${m.r==='b'?'<span class="w">ДИСПЕТЧЕР</span>':''}${esc(m.t)}${o}${live.length>1?`<div class="row"><button class="btn p" data-accall="${esc(live.join(','))}">Принять все</button></div>`:''}</div>`}).join('')}${busy?'<div class="typing">Диспетчер печатает…</div>':''}</div>
+  ${chips.length?`<div class="chips">${chips.map(t=>`<button data-chip="${t}">${t}</button>`).join('')}</div>`:''}`;
+ body.scrollTop=body.scrollHeight;
+}
+$('#comp').addEventListener('submit',e=>{e.preventDefault();const v=$('#inp').value.trim();if(v){$('#inp').value='';send(v)}});
+
+const ONB=['Понял. В каком районе Москвы ты живёшь или чаще всего бываешь? Если включишь GPS, я сам увижу, что рядом.','Сколько свободного времени у тебя обычно в будни и в выходные? И чего точно не хочешь в заданиях?'];
+function localQuests(){const base=gpsPos||[map.getCenter().lng,map.getCenter().lat],near=nearPOI(base,1500);
+ const pick=cls=>near.find(p=>cls.includes(p.cls));
+ const park=pick(['park','garden']),cafe=pick(['cafe']),cult=pick(['museum','library','theatre','art_gallery','attraction']);
+ const mk=(t,d,p,cat,xp,rep)=>({title:t,desc:d,place:p?p.name:'',lon:p?p.lon:null,lat:p?p.lat:null,cat,xp,repeat:rep||'once',src:'bot'});
+ return[mk('Прогулка 40 минут',park?`Пройди быстрым шагом 40 минут по парку «${park.name}».`:'Пройди быстрым шагом 40 минут без остановок, телефон в кармане.',park,'fit',60),
+  mk('Учёт трат','Каждый вечер записывай расходы за день в кошелёк.',null,'fin',30,'daily'),
+  cult?mk('Новое место',`Зайди в «${cult.name}» и пробудь там хотя бы 30 минут.`,cult,'cul',60):cafe?mk('Новая кофейня',`Зайди в «${cafe.name}», где ты ещё не был, и оцени её.`,cafe,'food',30):mk('Чтение','Прочитай 20 страниц книги.',null,'cul',30)]}
+
+async function askClaude(){
+ const L=lvlOf(S.xp),b=balance(),base=gpsPos||[map.getCenter().lng,map.getCenter().lat];
+ const near=nearPOI(base,2000,45).map(p=>`${p.name} [${p.cls}${p.sub&&p.sub!==p.cls?'/'+p.sub:''}] ${p.lat.toFixed(5)},${p.lon.toFixed(5)} (${fmtD(p.d)})`).join('\n');
+ const system=`Ты — Диспетчер в приложении, где реальная Москва — карта как в GTA, а миссии выполняются в реальной жизни и помогают игроку расти: здоровье, деньги, навыки, отношения, кругозор. Пиши по-русски, коротко (1–3 предложения), живо, на «ты», без кринжа и пафоса.
+
+${S.onboarded?'Знакомство уже прошло.':'ЭТАП ЗНАКОМСТВА. Пока не узнал у игрока: 1) цели на месяц, 2) район/где бывает, 3) сколько свободного времени и чего не хочет — задавай по одному вопросу и НЕ давай миссий (quests пустой). Когда всё это известно — дай первые 3 миссии и заполни profile.'}
+
+Как придумывать миссии:
+- Адекватные взрослому: связаны с его целями и жизнью, а не случайные челленджи. Никаких неловких заданий с незнакомцами, если он сам не просит.
+- Конкретные и проверяемые: что сделать, сколько, как долго. Реалистичные по его времени.
+- Бесплатные или недорогие, безопасные и законные.
+- Место: бери РЕАЛЬНЫЕ места из списка «Рядом» с их точными координатами. Если миссия про дом/работу/телефон — place "" и lat/lon null. Не выдумывай координаты.
+- Игрок отмечает выполнение, только находясь в ${NEAR} м от места, так что выбирай места, куда реально дойти.
+- repeat: "once" для разовых, "daily"/"weekly" для привычек.
+- cat: fit (тело, спорт), soc (люди), cul (знания, места, культура), food (питание, готовка), skill (навыки, работа, творчество), fin (деньги).
+- xp: 30 лёгкая, 60 средняя, 120 сложная.
+
+Отвечай ТОЛЬКО JSON без пояснений: {"reply":"текст","profile":"краткое резюме игрока: цели, район, время, ограничения, интересы — или null","quests":[{"title":"до 5 слов","desc":"что сделать, 1 предложение","place":"","lat":null,"lon":null,"cat":"fit","xp":60,"repeat":"once"}]}. Миссий 0–3.`;
+ const ctx=`Профиль игрока: ${S.profile||'пока пусто'}
+Уровень ${L.l}. Навыки: ${Object.entries(S.stats).map(([k,v])=>CATS[k].n+' '+v).join(', ')}. Пройдено ${(S.walked/1000).toFixed(1)} км, открыто кварталов: ${S.rev.length}.
+Кошелёк: ${b==null?'не ведёт':`баланс ${Math.round(b)} ₽, доход за месяц ${Math.round(monthSum(1))} ₽, расход ${Math.round(-monthSum(-1))} ₽`}.
+${gpsPos?`Игрок сейчас здесь: ${gpsPos[1].toFixed(5)},${gpsPos[0].toFixed(5)}.`:'GPS выключен, ниже места вокруг центра карты.'}
+Сейчас ${new Date().toLocaleString('ru-RU',{weekday:'long',hour:'2-digit',minute:'2-digit'})}.
+Активные миссии: ${S.quests.filter(q=>q.status==='active').map(q=>q.title).join('; ')||'нет'}.
+Рядом (название [тип] lat,lon):
+${near||'данных о местах нет'}`;
+ const hist=S.chat.slice(-14).map(m=>({role:m.r==='u'?'user':'assistant',content:m.t}));
+ while(hist.length&&hist[0].role!=='user')hist.shift();
+ hist[hist.length-1].content=ctx+'\n\nСообщение игрока: '+hist[hist.length-1].content;
+ const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':S.api.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+  body:JSON.stringify({model:S.api.model||'claude-haiku-5-5',max_tokens:1200,system,messages:hist})});
+ if(!r.ok){const t=await r.text().catch(()=>'');throw{code:r.status,msg:t}}
+ const j=await r.json(),txt=(j.content||[]).map(c=>c.text||'').join('');
+ const m=txt.match(/\{[\s\S]*\}/);if(!m)return{reply:txt.trim()||'Принято.',quests:[]};
+ return JSON.parse(m[0]);
+}
+
+async function send(text){
+ if(busy)return;S.chat.push({r:'u',t:text});busy=true;renderChat();
+ let reply,qs=[],prof=null;
+ try{
+  if(!S.api.key)throw{code:'nokey'};
+  const r=await askClaude();
+  reply=String(r?.reply||'Принято.');prof=r?.profile?String(r.profile).slice(0,700):null;
+  qs=(Array.isArray(r?.quests)?r.quests:[]).slice(0,3).map(q=>{const has=q.lat!=null&&q.lon!=null&&isFinite(+q.lat)&&isFinite(+q.lon);
+   return{title:String(q.title||'Миссия').slice(0,60),desc:String(q.desc||'').slice(0,240),place:has?String(q.place||'Точка').slice(0,60):'',lat:has?+q.lat:null,lon:has?+q.lon:null,cat:CATS[q.cat]?q.cat:'skill',xp:[30,60,120].includes(+q.xp)?+q.xp:60,repeat:REP[q.repeat]?q.repeat:'once',src:'bot'}});
+ }catch(e){
+  if(e&&(e.code===401||e.code===403))reply='Ключ API не подходит. Проверь его в Статы → Настройки.';
+  else if(e&&e.code===429)reply='Линия перегружена, напиши через минуту.';
+  else if(e&&e.code!=='nokey'&&!S.onboarded)reply=null;
+  else if(e&&e.code!=='nokey')reply='Связь с центром пропала. Проверь интернет и напиши ещё раз.';
+  if(!S.onboarded&&(!e||e.code==='nokey'||reply==null)){const n=S.chat.filter(m=>m.r==='u').length;
+   if(n<=ONB.length)reply=ONB[n-1];else{reply='Картина ясна. Вот первые миссии рядом с тобой, принимай.';qs=localQuests();prof=S.chat.filter(m=>m.r==='u').map(m=>m.t).join(' / ').slice(0,700)}}
+  else if(e&&e.code==='nokey'){reply='Без ключа API я могу только подкинуть стандартные миссии рядом. Держи.';qs=localQuests()}
+ }
+ if(prof)S.profile=prof;
+ if(qs.length)S.onboarded=true;
+ const ids=qs.map(q=>{const id=uid();offers.set(id,{...q,id});return id});
+ S.chat.push({r:'b',t:reply,offers:ids});if(S.chat.length>50)S.chat=S.chat.slice(-50);
+ busy=false;save();if(tab==='chat')renderChat();else $('#cdot').style.display='block';
+}
+
+refreshMarkers();hud();
+try{if(localStorage.getItem('msk3-gps')==='1')startGPS()}catch(e){}
+}
+</script>
+</body>
+</html>
