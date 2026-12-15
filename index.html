@@ -212,7 +212,7 @@ const STYLE={version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{
  {id:'landcover',type:'fill','source':'omt','source-layer':'landcover',filter:['in',['get','class'],['literal',['grass','wood','wetland','farmland','scrub']]],paint:{'fill-color':['match',['get','class'],'wood','#93d1b4','#a6dcc3']}},
  {id:'landuse',type:'fill','source':'omt','source-layer':'landuse',filter:['in',['get','class'],['literal',['cemetery','stadium','pitch','playground','garden','grass','industrial','railway','commercial','retail','hospital','school','university','college']]],
   paint:{'fill-color':['match',['get','class'],['cemetery','garden','grass'],'#a6dcc3',['stadium','pitch','playground'],'#b5e3cd',['industrial','railway'],'#dde0e8',['commercial','retail'],'#e5e2f0',['hospital'],'#f2e2ea','#ece7da']}},
- {id:'park',type:'fill','source':'omt','source-layer':'park',paint:{'fill-color':'#a6dcc3','fill-outline-color':'#8ccbb0'}},
+ {id:'park',type:'fill','source':'omt','source-layer':'park',filter:['in',['get','class'],['literal',['park','garden','nature_reserve','national_park']]],paint:{'fill-color':'#a6dcc3','fill-outline-color':'#8ccbb0'}},
  {id:'aeroway',type:'fill','source':'omt','source-layer':'aeroway',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#dde1ea'}},
  {id:'water',type:'fill','source':'omt','source-layer':'water',paint:{'fill-color':'#36bdf0'}},
  {id:'waterway',type:'line','source':'omt','source-layer':'waterway',paint:{'line-color':'#36bdf0','line-width':W([10,1,16,4])}},
