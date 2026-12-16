@@ -153,6 +153,7 @@ h4{font-size:18px;margin:24px 0 6px;text-transform:uppercase}
 .call .mt{font:700 20px var(--cap);color:var(--pink);margin:4px 0 18px}
 .call .row{justify-content:center;gap:14px}
 .call .btn{min-width:120px}
+.evm{display:grid;justify-items:center;cursor:pointer}.evm i{width:28px;height:28px;transform:rotate(45deg);background:#b44cff;border:2.5px solid #fff;border-radius:7px;display:grid;place-items:center;box-shadow:0 0 0 5px rgba(180,76,255,.22),0 2px 6px rgba(0,0,0,.4)}.evm i svg{transform:rotate(-45deg)}.evm span{order:-1;margin-bottom:7px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 12px var(--cap);letter-spacing:.03em;color:#9b2cf0;text-shadow:-2px 0 #fff,2px 0 #fff,0 -2px #fff,0 2px #fff,-1.5px -1.5px #fff,1.5px 1.5px #fff,-1.5px 1.5px #fff,1.5px -1.5px #fff;pointer-events:none}.far .evm span{display:none}.far .evm i{width:20px;height:20px}.far .evm i svg{width:11px;height:11px}
 .btn.ok{background:#2ecc71;color:#08210f}.btn.no{background:#ff4d6d;color:#fff}
 #pass{position:fixed;inset:0;z-index:20;display:none;place-items:center;text-align:center;background:rgba(13,22,48,.9);padding:24px}
 #pass.on{display:grid;animation:fade .3s ease}
@@ -219,13 +220,13 @@ const PTYPE={home:{n:'Дом',ic:'home',c:'#ffd84c'},work:{n:'Работа',ic:'
 const icoSvg=(k,col)=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${col||'#fff'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]||ICON.skill}"/></svg>`;
 
 /* ---------- state ---------- */
-function fresh(){return{v:3,avatar:null,places:{},invites:{},push:false,who:'ruslan',room:null,share:false,partner:null,ofilt:'all',xp:0,stats:{fit:0,soc:0,cul:0,food:0,skill:0,fin:0},days:[],profile:'',onboarded:false,quests:[],rev:[],walked:0,fog:true,
+function fresh(){return{v:3,ev:{ts:0,city:'',list:[],hidden:[],show:true,auto:true,err:''},avatar:null,places:{},invites:{},push:false,who:'ruslan',room:null,share:false,partner:null,ofilt:'all',xp:0,stats:{fit:0,soc:0,cul:0,food:0,skill:0,fin:0},days:[],profile:'',onboarded:false,quests:[],rev:[],walked:0,fog:true,
  wallet:{start:null,log:[]},api:{key:'',model:'claude-haiku-5-5'},
  chat:[{r:'b',t:'На связи Диспетчер. Заданий пока не дам: сначала познакомимся, чтобы миссии были про твою жизнь.\n\nНачнём: какие у тебя цели на ближайший месяц? Здоровье, деньги, работа, новые места, привычки — что угодно.'}]}}
 let S=fresh();
 try{const o=JSON.parse(localStorage.getItem('msk3')||'null');if(o&&o.v===3)S=Object.assign(fresh(),o)}catch(e){}
 const DEF_PRESETS=[{n:'Кофе',a:250},{n:'Продукты',a:1500},{n:'Такси',a:500},{n:'Доставка',a:1000},{n:'Кафе',a:1200},{n:'Метро',a:70}];
-if(!S.places)S.places={};if(!S.invites)S.invites={};
+if(!S.places)S.places={};if(!S.invites)S.invites={};if(!S.ev)S.ev={ts:0,city:'',list:[],hidden:[],show:true,auto:true,err:''};if(!S.ev.hidden)S.ev.hidden=[];
 if(!S.wallet.presets)S.wallet.presets=DEF_PRESETS.map(x=>({...x}));if(S.wallet.budget===undefined)S.wallet.budget=null;
 for(const q of S.quests){if(!q.owner)q.owner=S.who||'ruslan';if(!q.upd)q.upd=q.ts||Date.now()}
 const PL={ruslan:{n:'Руслан',c:'#3d8bff',l:'Р'},dariya:{n:'Дария',c:'#ff2d8a',l:'Д'},pair:{n:'Вдвоём',c:'#ffd84c',l:'♥'}};
@@ -237,6 +238,73 @@ const pairXp=()=>S.quests.reduce((n,q)=>n+(q.owner==='pair'?(+q.xp||0)*(q.log||[
 const avOf=p=>p===ME()?S.avatar:(S.partner&&S.partner.name===p?S.partner.avatar:null);
 const avImg=(p,sz)=>{const a=avOf(p);return a&&/^data:image\/(jpeg|png|webp);base64,/.test(a)?`<img src="${a}" alt="" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;display:block">`:''};
 const ownChip=o=>paired()&&PL[o]?`<span class="own" style="background:${PL[o].c}">${PL[o].l} ${PL[o].n.toUpperCase()}</span>`:'';
+/* ---------- city events: Dispatcher searches the web ---------- */
+const EVC='#b44cff';
+const STAR=sz=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3-4.6-4.4 6.3-.8z" fill="#fff"/></svg>`;
+const EV_CAT={concert:'cul',theater:'cul',exhibition:'cul',cinema:'cul',festival:'soc',party:'soc',market:'food',food:'food',sport:'fit',walk:'fit',lecture:'skill',masterclass:'skill',kids:'soc',other:'cul'};
+const EV_NAME={concert:'Концерт',theater:'Спектакль',exhibition:'Выставка',cinema:'Кино',festival:'Фестиваль',party:'Вечеринка',market:'Маркет',food:'Гастро',sport:'Спорт',walk:'Прогулка',lecture:'Лекция',masterclass:'Мастер-класс',kids:'Для всех',other:'Событие'};
+let evBusy=false,focusEv=null;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const evLive=()=>(S.ev.list||[]).filter(e=>!S.ev.hidden.includes(e.id)&&!S.quests.some(q=>q.evId===e.id)&&(e.end?e.end>Date.now():e.start?e.start+3*3600e3>Date.now():Date.now()-(S.ev.ts||0)<86400e3));
+function fmtWhen(e){if(!e.start)return'Дата — на сайте';const d=new Date(e.start),tm=new Date(Date.now()+864e5);
+ const day=today(d)===today()?'Сегодня':today(d)===today(tm)?'Завтра':d.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'});
+ const t=(d.getHours()||d.getMinutes())?' в '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'):'';
+ const long=e.end&&e.end-e.start>86400e3;return(long&&e.start<Date.now()?'Идёт сейчас':day+t)+(long?' · до '+new Date(e.end).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'')}
+async function whereAmI(ll){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=ru&lat=${ll[1]}&lon=${ll[0]}`).then(r=>r.json());const a=r.address||{};return{city:a.city||a.town||a.village||a.state||'',area:a.suburb||a.city_district||a.quarter||a.neighbourhood||''}}catch(e){return{city:'',area:''}}}
+async function geoEv(q,ll){try{const v=`${ll[0]-.7},${ll[1]+.45},${ll[0]+.7},${ll[1]-.45}`;const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ru&viewbox='+v+'&q='+encodeURIComponent(q)).then(r=>r.json());return r[0]?[+r[0].lon,+r[0].lat]:null}catch(e){return null}}
+function autoEvents(){if(S.ev.auto!==false&&S.api.key&&!evBusy&&Date.now()-(S.ev.ts||0)>12*3600e3)findEvents(false)}
+async function evCall(body){const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':S.api.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body)});
+ if(!r.ok){const t=await r.text().catch(()=>'');throw{code:r.status,msg:t}}return r.json()}
+async function findEvents(manual){
+ if(evBusy)return;if(!S.api.key){if(manual)toast('Нужен ключ API: Статы → Настройки');return}
+ const base=gpsPos||[map.getCenter().lng,map.getCenter().lat];
+ evBusy=true;S.ev.err='';if(tab==='events')render();if(manual)toast('Диспетчер ищет события рядом…');
+ try{
+  const w=await whereAmI(base),city=w.city||'Москва',now=new Date();
+  const prompt=`Найди через веб-поиск реальные события в городе ${city} на сегодня и ближайшие 3 дня. Сейчас ${now.toLocaleString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}.
+Игрок находится${w.area?' в районе «'+w.area+'»':''} (${base[1].toFixed(4)}, ${base[0].toFixed(4)}). Сначала ищи рядом с ним, потом по всему городу.
+Подходят: концерты, выставки, спектакли, кино-показы, фестивали, лекции, мастер-классы, маркеты, гастро-события, спорт-события, бесплатные экскурсии и прогулки. Желательно разнообразие и что-то бесплатное.
+${S.profile?'Интересы и цели игрока: '+S.profile+'\n':''}${paired()?'Играют двое — муж и жена (Руслан и Дария), добавь пару событий для свидания.\n':''}Правила: только события, которые ты реально нашёл в поиске, с конкретной датой и конкретной площадкой. Ничего не выдумывай. url — страница события или площадки из результатов поиска.
+Ответь ТОЛЬКО JSON без пояснений: {"events":[{"title":"название до 7 слов","start":"2026-12-16T19:00","end":"2026-12-16T22:00 или null","place":"площадка","addr":"улица, дом","lat":null,"lon":null,"price":"бесплатно / от 800 ₽ / цена на сайте","free":false,"type":"concert|theater|exhibition|cinema|festival|party|market|food|sport|walk|lecture|masterclass|kids|other","why":"одно короткое предложение, чем интересно","url":"https://..."}]}. 6–12 событий. lat/lon заполняй только если точно знаешь координаты площадки.`;
+  const tool={type:'web_search_20250305',name:'web_search',max_uses:5,user_location:{type:'approximate',city,country:'RU',timezone:'Europe/Moscow'}};
+  const msgs=[{role:'user',content:prompt}];let all=[],j;
+  for(let i=0;i<4;i++){
+   try{j=await evCall({model:S.api.model||'claude-haiku-5-5',max_tokens:4000,tools:[tool],messages:msgs})}
+   catch(e){if(e.code===400&&tool.user_location){delete tool.user_location;i--;continue}throw e}
+   all=all.concat(j.content||[]);if(j.stop_reason!=='pause_turn')break;msgs.push({role:'assistant',content:j.content})}
+  let li=-1;all.forEach((c,i)=>{if(c.type==='web_search_tool_result')li=i});
+  const txt=all.slice(li+1).filter(c=>c.type==='text').map(c=>c.text).join('')||all.filter(c=>c.type==='text').map(c=>c.text).join('');
+  const m=txt.match(/\{[\s\S]*\}/);if(!m)throw{code:'parse'};
+  const raw=(JSON.parse(m[0]).events||[]).slice(0,14),out=[],seen=new Set();
+  for(const x of raw){const title=String(x.title||'').trim().slice(0,70);if(!title||seen.has(title.toLowerCase()))continue;seen.add(title.toLowerCase());
+   const st=x.start?new Date(x.start).getTime():null,en=x.end?new Date(x.end).getTime():null;
+   const e={id:'e'+uid(),title,start:isFinite(st)?st:null,end:isFinite(en)?en:null,place:String(x.place||'').slice(0,60),addr:String(x.addr||'').slice(0,90),lat:null,lon:null,price:String(x.price||'').slice(0,40),free:!!x.free,type:EV_NAME[x.type]?x.type:'other',why:String(x.why||'').slice(0,160),url:/^https?:\/\//.test(x.url||'')?String(x.url).slice(0,300):''};
+   if(e.end&&e.end<Date.now())continue;if(!e.end&&e.start&&e.start+3*3600e3<Date.now())continue;
+   const ok=(la,lo)=>la!=null&&lo!=null&&isFinite(+la)&&isFinite(+lo)&&dist(base,[+lo,+la])<60000;
+   if(ok(x.lat,x.lon)){e.lat=+x.lat;e.lon=+x.lon}
+   out.push(e)}
+  for(const e of out){if(e.lat!=null)continue;let g=e.addr?await geoEv(e.addr+', '+city,base):null;if(!g&&e.place){await sleep(1100);g=await geoEv(e.place+', '+city,base)}if(g&&dist(base,g)<60000){e.lon=g[0];e.lat=g[1]}await sleep(1100)}
+  S.ev.list=out;S.ev.ts=Date.now();S.ev.city=city;save();refreshMarkers();
+  const n=out.filter(e=>e.lat!=null).length;toast(n?`★ ${n} ${n%10===1&&n%100!==11?'событие':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?'события':'событий'} на карте`:'Событий с адресом не нашлось');
+ }catch(e){S.ev.err=e&&(e.code===401||e.code===403)?'Ключ API не подходит. Проверь его в Статы → Настройки.':e&&e.code===429?'Линия перегружена, попробуй через минуту.':e&&e.code==='parse'?'Диспетчер ответил не по формату. Попробуй ещё раз.':e&&e.code===400&&/web_search|tool/i.test(e.msg||'')?'Поиск в интернете не включён для этого ключа. Включи Web search в настройках Anthropic Console.':'Не получилось найти события. Проверь интернет и попробуй ещё раз.';if(manual)toast(S.ev.err);S.ev.ts=S.ev.ts||0;save()}
+ evBusy=false;if(tab==='events'||tab==='quests')render();
+}
+function evCard(e){const d=gpsPos&&e.lat!=null?dist(gpsPos,[e.lon,e.lat]):null;
+ return`<div class="q" id="ev-${esc(e.id)}"><div class="badge" style="background:${EVC};border-radius:9px;transform:rotate(45deg)"><span style="transform:rotate(-45deg);display:grid">${STAR(18)}</span></div><div><h3>${esc(e.title)}</h3>${e.why?`<p>${esc(e.why)}</p>`:''}
+ <div class="meta"><b style="color:#c77dff">${esc(fmtWhen(e))}</b><span>${esc(EV_NAME[e.type]||'Событие')}</span><span>${esc(e.place||'Место — на сайте')}${e.addr?' · '+esc(e.addr):''}</span>${d!=null?`<span>${fmtD(d)} от тебя</span>`:''}<span>${e.free?'Бесплатно':esc(e.price||'Цена на сайте')}</span>${e.lat==null?'<span>Нет точки на карте</span>':''}</div>
+ <div class="row"><button class="btn p" data-evtake="${esc(e.id)}">Взять миссию</button>${paired()?`<button class="btn" data-evpair="${esc(e.id)}" style="color:${PL.pair.c}">♥ Пойти вдвоём</button>`:''}${e.lat!=null?`<button class="btn" data-evshow="${esc(e.id)}">На карте</button><button class="btn" data-evroute="${esc(e.id)}">Маршрут</button>`:''}${e.url?`<a class="btn" href="${esc(e.url)}" target="_blank" rel="noopener">Подробнее</a>`:''}<button class="btn" data-evhide="${esc(e.id)}">Скрыть</button></div></div></div>`}
+function renderEvents(){const body=$('#shBody'),list=evLive().sort((a,b)=>(a.id===focusEv?-1:b.id===focusEv?1:0)||((a.start||9e15)-(b.start||9e15)));
+ const age=S.ev.ts?Math.round((Date.now()-S.ev.ts)/60000):null;
+ body.innerHTML=`<div class="row" style="margin:0 0 8px"><button class="btn p" data-evfind="1" ${evBusy?'disabled':''} style="background:${EVC}">${evBusy?'Диспетчер ищет…':age!=null?'★ Обновить события':'★ Найти события рядом'}</button><button class="btn" data-evtoggle="1">${S.ev.show!==false?'Скрыть с карты':'Показать на карте'}</button></div>
+ <p class="note" style="margin:0 0 6px">${evBusy?'Ищу в интернете концерты, выставки, лекции и прочее рядом с тобой. Это займёт до минуты, можно закрыть шторку.':!S.api.key?'Для поиска событий нужен ключ API: Статы → Настройки.':S.ev.err?esc(S.ev.err):age!=null?`Обновлено ${age<60?age+' мин':Math.round(age/60)+' ч'} назад${S.ev.city?' · '+esc(S.ev.city):''}. Фиолетовые ромбы на карте — события. Возьми событие как миссию: опыт засчитается, когда придёшь на место.`:'Диспетчер найдёт в интернете концерты, выставки, фестивали и лекции рядом с тобой на ближайшие дни и поставит их на карту фиолетовыми ромбами.'}</p>
+ <p class="note" style="margin:0 0 10px">Автопоиск раз в 12 часов: <button class="btn" data-evauto="1" style="min-height:30px;padding:0 10px;font-size:12px">${S.ev.auto!==false?'Включён':'Выключен'}</button> · каждый поиск тратит немного баланса API.</p>`+
+  (list.length?list.map(evCard).join(''):(S.ev.ts&&!evBusy?'<div class="empty">Актуальных событий нет. Обнови поиск.</div>':''));
+ if(focusEv){const el=document.getElementById('ev-'+focusEv);el&&el.scrollIntoView({block:'start'})}}
+function openEvent(id){focusEv=id;openTab('events')}
+function takeEvent(id,pair){const e=(S.ev.list||[]).find(x=>x.id===id);if(!e)return;
+ const q={id:uid(),title:e.title.slice(0,60),desc:`${fmtWhen(e)} · ${e.place}${e.free?' · бесплатно':e.price?' · '+e.price:''}. ${e.why||''}`.trim().slice(0,240),cat:EV_CAT[e.type]||'cul',xp:90,repeat:'once',place:e.lat!=null?(e.place||e.title).slice(0,60):'',lat:e.lat,lon:e.lon,src:'event',evId:e.id,url:e.url||'',owner:pair&&paired()?'pair':ME()};
+ accept(q);if(pair&&paired())inviteFor(q.id);focusQ=q.id;qFilter='active';openTab('quests')}
+
 let st;function save(){clearTimeout(st);st=setTimeout(()=>{try{localStorage.setItem('msk3',JSON.stringify(S))}catch(e){toast('Память телефона переполнена')}},300);hud()}
 
 /* ---------- map style (GTA-like light) ---------- */
@@ -355,7 +423,7 @@ function onPos(p){
    if(lastFix){const d=dist(lastFix,ll);if(d>8&&d<300){S.walked+=d;lastFix=ll}else if(d>=300)lastFix=ll}else lastFix=ll;
    if(!S.rev.some(r=>dist(r,ll)<180)){S.rev.push(ll);if(S.rev.length>4000)S.rev=S.rev.slice(-4000);if(!S.days.includes(today()))S.days.push(today());save();if(!first)toast('Новый квартал открыт')}
   }
-  if(first){map.easeTo({center:ll,zoom:15.5});toast(acc<100?'Нашёл тебя':'Нашёл примерно, уточняю…');hud()}else if(follow&&tab==='map'&&mode==null&&!dragging)map.easeTo({center:ll,duration:600});
+  if(first){setTimeout(autoEvents,6000);map.easeTo({center:ll,zoom:15.5});toast(acc<100?'Нашёл тебя':'Нашёл примерно, уточняю…');hud()}else if(follow&&tab==='map'&&mode==null&&!dragging)map.easeTo({center:ll,duration:600});
   refreshMarkers();drawFog();maybeReroute();
   if(paired()&&Date.now()-lastMePush>60000){lastMePush=Date.now();pushMe()}
 }
@@ -400,6 +468,7 @@ function refreshMarkers(){
   markers.push(new maplibregl.Marker({element:d,anchor:'bottom'}).setLngLat([q.lon,q.lat]).addTo(map));
  }
  for(const p of Object.values(S.places||{})){if(p.deleted||p.lat==null)continue;const t=PTYPE[p.type]||PTYPE.other,e=document.createElement('div');e.className='plc';e.innerHTML=`<i style="background:${t.c}">${icoSvg(t.ic,'#1a2236')}</i><span></span>`;e.querySelector('span').textContent=(p.name||t.n).toUpperCase();e.addEventListener('click',ev=>{ev.stopPropagation();routeTo([p.lon,p.lat],p.name||t.n)});markers.push(new maplibregl.Marker({element:e,anchor:'top'}).setLngLat([p.lon,p.lat]).addTo(map))}
+ if(S.ev.show!==false)for(const ev of evLive()){if(ev.lat==null)continue;const e=document.createElement('div');e.className='evm';e.innerHTML=`<i>${STAR(15)}</i><span></span>`;e.querySelector('span').textContent=ev.title.toUpperCase();e.addEventListener('click',x=>{x.stopPropagation();openEvent(ev.id)});markers.push(new maplibregl.Marker({element:e,anchor:'bottom'}).setLngLat([ev.lon,ev.lat]).addTo(map))}
  const pp=paired()&&S.partner&&S.partner.pos&&Date.now()-(S.partner.posTs||0)<1800000?S.partner:null;
  if(pp){const pl=PL[PARTNER()],e=document.createElement('div');e.className='pm';e.style.background=pl.c;e.innerHTML=`${avImg(PARTNER(),28)||pl.l}<span>${pl.n.toUpperCase()}</span>`;if(avImg(PARTNER(),28))e.style.overflow='visible';
   e.addEventListener('click',ev=>{ev.stopPropagation();toast(`${pl.n} здесь · ${Math.round((Date.now()-pp.posTs)/60000)} мин назад`)});
@@ -408,7 +477,7 @@ function refreshMarkers(){
 /* side filter */
 const side=$('#side');
 const HL={all:{n:'Всё',ic:'all'},food:{n:'Еда',ic:'food',g:['poi-food','poi-cafe']},shop:{n:'Магазины',ic:'shop',g:['poi-shop']},transport:{n:'Транспорт',ic:'train',g:['poi-bus']},sport:{n:'Спорт',ic:'fit',g:['poi-sport']},culture:{n:'Культура',ic:'cul',g:['poi-culture']},health:{n:'Здоровье',ic:'health',g:['poi-health']},money:{n:'Деньги',ic:'fin',g:['poi-money']},park:{n:'Парки',ic:'tree',g:['poi-park']},edu:{n:'Учёба',ic:'book',g:['poi-edu']}};
-side.innerHTML=Object.entries(HL).map(([k,h])=>`<button data-c="${k}" aria-label="${h.n}" class="${k==='all'?'on':''}">${icoSvg(h.ic)}</button>`).join('');
+side.innerHTML=Object.entries(HL).map(([k,h])=>`<button data-c="${k}" aria-label="${h.n}" class="${k==='all'?'on':''}">${icoSvg(h.ic)}</button>`).join('')+`<button data-c="events" aria-label="События рядом" style="opacity:1;border-top:1px solid rgba(255,255,255,.12)"><span style="width:24px;height:24px;border-radius:5px;transform:rotate(45deg);background:#b44cff;display:grid;place-items:center"><span style="transform:rotate(-45deg);display:grid">${STAR(13)}</span></span></button>`;
 let pulseT=null;
 function setHL(k){
  filt=k;side.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.c===k));
@@ -424,7 +493,7 @@ function setHL(k){
  if(map.getZoom()<13.5)map.easeTo({zoom:14,center:gpsPos||map.getCenter()});
  map.once('idle',()=>{const n=new Set(map.queryRenderedFeatures({layers:['poi-hl']}).map(f=>f.properties.name+f.geometry.coordinates)).size;toast(`${HL[k].n}: ${n} ${n%10===1&&n%100!==11?'место':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?'места':'мест'} на экране`)});
 }
-side.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.c;setHL(filt===k&&k!=='all'?'all':k)};
+side.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.c;if(k==='events'){focusEv=null;openTab('events');return}setHL(filt===k&&k!=='all'?'all':k)};
 
 /* map taps */
 let mode=null;
@@ -530,8 +599,8 @@ let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='bl
 
 /* ---------- sheet ---------- */
 let tab='map',qFilter='active',focusQ=null,draft=null;
-const TITLES={quests:'Миссии',stats:'Статистика',chat:'Диспетчер',new:'Своя миссия'};
-function setSel(t){document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===(t==='new'?'quests':t)))}
+const TITLES={events:'События рядом',quests:'Миссии',stats:'Статистика',chat:'Диспетчер',new:'Своя миссия'};
+function setSel(t){document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===(t==='new'||t==='events'?'quests':t)))}
 function openTab(t){if(mode)endMode();tab=t;setSel(t);if(t==='map'){closeSheet();return}$('#sheet').classList.add('open');if(t==='chat')$('#cdot').style.display='none';render()}
 function closeSheet(){$('#sheet').classList.remove('open');tab='map';focusQ=null;setSel('map');$('#comp').style.display='none';hud()}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>openTab(b.dataset.t));
@@ -541,8 +610,8 @@ function openQuest(id){focusQ=id;qFilter='active';openTab('quests')}
 const routeUrl=q=>`https://yandex.ru/maps/?rtext=${gpsPos?gpsPos[1].toFixed(5)+','+gpsPos[0].toFixed(5):''}~${q.lat.toFixed(5)},${q.lon.toFixed(5)}&rtt=pd`;
 function qCard(q){const c=CATS[q.cat]||CATS.skill,dn=doneNow(q),cnt=(q.log||[]).length,d=qDist(q),far=d!=null&&d>NEAR;
  return`<div class="q" id="q-${esc(q.id)}"><div class="badge" style="background:${c.c}">${icoSvg(q.cat)}</div><div><h3>${esc(q.title)}</h3>${q.desc?`<p>${esc(q.desc)}</p>`:''}
- <div class="meta">${ownChip(q.owner)}<b>+${+q.xp||0} опыта</b><span>${c.n}</span>${q.repeat!=='once'?`<span>${REP[q.repeat]} · сделано ${cnt} раз</span>`:''}<span>${esc(q.lat!=null?q.place:'Без места')}</span>${q.status==='active'&&d!=null?`<span>${fmtD(d)} от тебя</span>`:''}<span>${q.src==='me'?(paired()&&q.by&&q.by!==ME()?'Добавил'+(q.by==='dariya'?'а':'')+' '+PL[q.by].n:'Своя'):'От Диспетчера'}</span></div>
- ${q.status==='active'?`<div class="row"><button class="btn p" data-done="${esc(q.id)}" ${dn||(paired()&&q.owner!==ME()&&q.owner!=='pair')?'disabled':''}>${paired()&&q.owner!==ME()&&q.owner!=='pair'?'Миссия '+(q.owner==='dariya'?'Дарии':'Руслана'):dn?(q.repeat==='daily'?'Сегодня готово':'На неделе готово'):far?'Подойди ближе':'Выполнено'}</button>${q.lat!=null?`<button class="btn" data-show="${esc(q.id)}">На карте</button><button class="btn" data-route="${esc(q.id)}">Маршрут</button>`:''}${paired()&&(q.owner===ME()||q.owner==='pair')&&!dn?`<button class="btn" data-invite="${esc(q.id)}" style="color:${PL[PARTNER()].c}">Позвать ${PARTNER()==='dariya'?'Дарию':'Руслана'}</button>`:''}<button class="btn" data-drop="${esc(q.id)}">Удалить</button></div>${far&&!dn?`<p class="note">Засчитается, когда будешь ближе ${NEAR} м к месту. <button class="btn" style="min-height:32px;padding:0 10px;font-size:13px" data-force="${esc(q.id)}">Засчитать без проверки</button></p>`:''}`:`<div class="meta" style="margin-top:6px"><span>Выполнено ${new Date(q.done||q.ts).toLocaleDateString('ru-RU')}</span></div>`}</div></div>`}
+ <div class="meta">${ownChip(q.owner)}<b>+${+q.xp||0} опыта</b><span>${c.n}</span>${q.repeat!=='once'?`<span>${REP[q.repeat]} · сделано ${cnt} раз</span>`:''}<span>${esc(q.lat!=null?q.place:'Без места')}</span>${q.status==='active'&&d!=null?`<span>${fmtD(d)} от тебя</span>`:''}<span>${q.src==='event'?'Событие из афиши':q.src==='me'?(paired()&&q.by&&q.by!==ME()?'Добавил'+(q.by==='dariya'?'а':'')+' '+PL[q.by].n:'Своя'):'От Диспетчера'}</span></div>
+ ${q.status==='active'?`<div class="row"><button class="btn p" data-done="${esc(q.id)}" ${dn||(paired()&&q.owner!==ME()&&q.owner!=='pair')?'disabled':''}>${paired()&&q.owner!==ME()&&q.owner!=='pair'?'Миссия '+(q.owner==='dariya'?'Дарии':'Руслана'):dn?(q.repeat==='daily'?'Сегодня готово':'На неделе готово'):far?'Подойди ближе':'Выполнено'}</button>${q.lat!=null?`<button class="btn" data-show="${esc(q.id)}">На карте</button><button class="btn" data-route="${esc(q.id)}">Маршрут</button>`:''}${paired()&&(q.owner===ME()||q.owner==='pair')&&!dn?`<button class="btn" data-invite="${esc(q.id)}" style="color:${PL[PARTNER()].c}">Позвать ${PARTNER()==='dariya'?'Дарию':'Руслана'}</button>`:''}${q.url&&/^https?:\/\//.test(q.url)?`<a class="btn" href="${esc(q.url)}" target="_blank" rel="noopener">Подробнее</a>`:''}<button class="btn" data-drop="${esc(q.id)}">Удалить</button></div>${far&&!dn?`<p class="note">Засчитается, когда будешь ближе ${NEAR} м к месту. <button class="btn" style="min-height:32px;padding:0 10px;font-size:13px" data-force="${esc(q.id)}">Засчитать без проверки</button></p>`:''}`:`<div class="meta" style="margin-top:6px"><span>Выполнено ${new Date(q.done||q.ts).toLocaleDateString('ru-RU')}</span></div>`}</div></div>`}
 
 function render(){
  const body=$('#shBody');$('#shTitle').textContent=tab==='stats'&&paired()?'Руслан & Дария':(TITLES[tab]||'');$('#comp').style.display=tab==='chat'?'flex':'none';hud();
@@ -551,11 +620,12 @@ function render(){
   if(qFilter==='active')list.sort((a,b)=>doneNow(a)-doneNow(b)||((qDist(a)??1e9)-(qDist(b)??1e9)));else list=list.slice().reverse();
   if(focusQ){const i=list.findIndex(q=>q.id===focusQ);if(i>0)list.unshift(list.splice(i,1)[0])}
   const pend=pendingForMe();
-  body.innerHTML=`${pend.length?`<h4 style="margin-top:0">Приглашения</h4>${pend.map(i=>`<div class="offer" style="border-color:${PL[i.from].c}"><h3><span class="own" style="background:${PL[i.from].c}">${PL[i.from].l} ${PL[i.from].n.toUpperCase()}</span> зовёт на миссию</h3><p style="color:#fff;font-weight:500">${esc(i.title)}</p><div class="row"><button class="btn ok" data-iok="${esc(i.id)}">Принять</button><button class="btn no" data-ino="${esc(i.id)}">Отклонить</button></div></div>`).join('')}`:''}<div class="row" style="margin:0 0 10px"><button class="btn p" data-new="1">+ Своя миссия или привычка</button></div><div class="seg"><button data-f="active" class="${qFilter==='active'?'on':''}">Активные</button><button data-f="done" class="${qFilter==='done'?'on':''}">Пройденные</button></div>${paired()?`<div class="seg">${[['all','Все'],['me','Мои'],['partner',PARTNER()==='dariya'?'Дарии':'Руслана'],['pair','Парные']].map(([k,n])=>`<button data-of="${k}" class="${S.ofilt===k?'on':''}">${n}</button>`).join('')}</div>`:''}`+
+  body.innerHTML=`${pend.length?`<h4 style="margin-top:0">Приглашения</h4>${pend.map(i=>`<div class="offer" style="border-color:${PL[i.from].c}"><h3><span class="own" style="background:${PL[i.from].c}">${PL[i.from].l} ${PL[i.from].n.toUpperCase()}</span> зовёт на миссию</h3><p style="color:#fff;font-weight:500">${esc(i.title)}</p><div class="row"><button class="btn ok" data-iok="${esc(i.id)}">Принять</button><button class="btn no" data-ino="${esc(i.id)}">Отклонить</button></div></div>`).join('')}`:''}<div class="row" style="margin:0 0 10px"><button class="btn p" data-new="1">+ Своя миссия или привычка</button><button class="btn" data-evopen="1" style="color:#c77dff">★ События${evLive().length?' ('+evLive().length+')':''}</button></div><div class="seg"><button data-f="active" class="${qFilter==='active'?'on':''}">Активные</button><button data-f="done" class="${qFilter==='done'?'on':''}">Пройденные</button></div>${paired()?`<div class="seg">${[['all','Все'],['me','Мои'],['partner',PARTNER()==='dariya'?'Дарии':'Руслана'],['pair','Парные']].map(([k,n])=>`<button data-of="${k}" class="${S.ofilt===k?'on':''}">${n}</button>`).join('')}</div>`:''}`+
    (list.length?list.map(qCard).join(''):`<div class="empty">${qFilter==='active'?'Активных миссий нет. Добавь свою или поговори с Диспетчером.':'Пока ничего не пройдено.'}</div>`);
   if(focusQ){const e=document.getElementById('q-'+focusQ);e&&e.scrollIntoView({block:'start'})}
  }
  if(tab==='stats')renderStats();
+ if(tab==='events')renderEvents();
  if(tab==='chat')renderChat();
  if(tab==='new')renderForm();
  if(tab==='place'&&pdraft)renderPlaceForm();
@@ -608,6 +678,15 @@ const num=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));r
 
 $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button,[data-pstat]');if(!b)return;const d=b.dataset;
  if(d.f){qFilter=d.f;focusQ=null;render()}
+ if(d.evfind)findEvents(true);
+ if(d.evopen){focusEv=null;openTab('events')}
+ if(d.evtoggle){S.ev.show=S.ev.show===false;save();refreshMarkers();render();toast(S.ev.show?'События снова на карте':'События скрыты с карты')}
+ if(d.evauto){S.ev.auto=S.ev.auto===false;save();render();toast(S.ev.auto?'Буду сам искать события раз в 12 часов':'Автопоиск выключен, ищи кнопкой')}
+ if(d.evtake)takeEvent(d.evtake,false);
+ if(d.evpair)takeEvent(d.evpair,true);
+ if(d.evhide){S.ev.hidden.push(d.evhide);S.ev.hidden=S.ev.hidden.slice(-300);save();refreshMarkers();render()}
+ if(d.evshow){const e=S.ev.list.find(x=>x.id===d.evshow);if(e){closeSheet();follow=false;map.easeTo({center:[e.lon,e.lat],zoom:Math.max(map.getZoom(),15.5)})}}
+ if(d.evroute){const e=S.ev.list.find(x=>x.id===d.evroute);if(e){closeSheet();routeTo([e.lon,e.lat],e.title)}}
  if(d.of){S.ofilt=d.of;save();render()}
  if(d.gpsretry){closeSheet();follow=true;startGPS()}
  if(d.new){newDraft();openTab('new')}
@@ -711,7 +790,7 @@ ${paired()?`Тебе пишет: ${PL[ME()].n}.\n`:''}Уровень ${L.l}. Н�
 ${gpsPos?`Игрок сейчас здесь: ${gpsPos[1].toFixed(5)},${gpsPos[0].toFixed(5)}.`:'GPS выключен, ниже места вокруг центра карты.'}
 Сейчас ${new Date().toLocaleString('ru-RU',{weekday:'long',hour:'2-digit',minute:'2-digit'})}.
 Активные миссии: ${S.quests.filter(q=>q.status==='active').map(q=>q.title+(paired()?' ['+PL[q.owner].n+']':'')).join('; ')||'нет'}.${paired()?`\nПрофиль партнёра (${PL[PARTNER()].n}): ${S.partner&&S.partner.profile||'пока неизвестен'}.`:''}
-${Object.values(S.places||{}).filter(p=>!p.deleted).length?'Важные места игроков: '+Object.values(S.places).filter(p=>!p.deleted).map(p=>`${p.name} (${p.addr||''}) ${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join('; ')+'. Учитывай их: миссии рядом с домом, по пути на работу и т.п.\n':''}Рядом (название [тип] lat,lon):
+${Object.values(S.places||{}).filter(p=>!p.deleted).length?'Важные места игроков: '+Object.values(S.places).filter(p=>!p.deleted).map(p=>`${p.name} (${p.addr||''}) ${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join('; ')+'. Учитывай их: миссии рядом с домом, по пути на работу и т.п.\n':''}${evLive().length?'События рядом из афиши (можно предлагать сходить как миссию, бери их координаты): '+evLive().slice(0,8).map(e=>`${e.title} — ${fmtWhen(e)}, ${e.place}${e.lat!=null?' '+e.lat.toFixed(5)+','+e.lon.toFixed(5):''}`).join('; ')+'\n':''}Рядом (название [тип] lat,lon):
 ${near||'данных о местах нет'}`;
  const hist=S.chat.slice(-14).map(m=>({role:m.r==='u'?'user':'assistant',content:m.t}));
  while(hist.length&&hist[0].role!=='user')hist.shift();
