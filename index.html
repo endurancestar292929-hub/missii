@@ -253,7 +253,6 @@ function fmtWhen(e){if(!e.start)return'Дата — на сайте';const d=new
  const long=e.end&&e.end-e.start>86400e3;return((long||!e.end)&&e.start<Date.now()-36e5?'Идёт сейчас':day+t)+(long?' · до '+new Date(e.end).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'')}
 async function whereAmI(ll){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=ru&lat=${ll[1]}&lon=${ll[0]}`).then(r=>r.json());const a=r.address||{};return{city:a.city||a.town||a.village||a.state||'',area:a.suburb||a.city_district||a.quarter||a.neighbourhood||''}}catch(e){return{city:'',area:''}}}
 async function geoEv(q,ll){try{const v=`${ll[0]-.7},${ll[1]+.45},${ll[0]+.7},${ll[1]-.45}`;const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ru&viewbox='+v+'&q='+encodeURIComponent(q)).then(r=>r.json());return r[0]?[+r[0].lon,+r[0].lat]:null}catch(e){return null}}
-function autoEvents(){if(S.ev.auto!==false&&S.api.key&&!evBusy&&Date.now()-(S.ev.ts||0)>12*3600e3)findEvents(false)}
 async function evCall(body){const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':S.api.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body)});
  if(!r.ok){const t=await r.text().catch(()=>'');throw{code:r.status,msg:t}}return r.json()}
 async function findEvents(manual){
@@ -303,7 +302,7 @@ function renderEvents(){const body=$('#shBody'),list=evLive().sort((a,b)=>(a.id=
  const age=S.ev.ts?Math.round((Date.now()-S.ev.ts)/60000):null;
  body.innerHTML=`<div class="row" style="margin:0 0 8px"><button class="btn p" data-evfind="1" ${evBusy?'disabled':''} style="background:${EVC}">${evBusy?'Диспетчер ищет…':age!=null?'★ Обновить события':'★ Найти события рядом'}</button><button class="btn" data-evtoggle="1">${S.ev.show!==false?'Скрыть с карты':'Показать на карте'}</button></div>
  <p class="note" style="margin:0 0 6px">${evBusy?'Ищу в интернете концерты, выставки, лекции и прочее рядом с тобой. Это займёт до минуты, можно закрыть шторку.':!S.api.key?'Для поиска событий нужен ключ API: Статы → Настройки.':S.ev.err?esc(S.ev.err)+(S.ev.dbg?'<br><small>'+esc(S.ev.dbg)+'</small>':''):age!=null?`${S.ev.dbg?'<small>'+esc(S.ev.dbg)+'</small><br>':''}Обновлено ${age<60?age+' мин':Math.round(age/60)+' ч'} назад${S.ev.city?' · '+esc(S.ev.city):''}. Фиолетовые ромбы на карте — события. Возьми событие как миссию: опыт засчитается, когда придёшь на место.`:'Диспетчер найдёт в интернете концерты, выставки, фестивали и лекции рядом с тобой на ближайшие дни и поставит их на карту фиолетовыми ромбами.'}</p>
- <p class="note" style="margin:0 0 10px">Автопоиск раз в 12 часов: <button class="btn" data-evauto="1" style="min-height:30px;padding:0 10px;font-size:12px">${S.ev.auto!==false?'Включён':'Выключен'}</button> · каждый поиск тратит немного баланса API.</p>`+
+ <p class="note" style="margin:0 0 10px">Ищет только по кнопке. Один поиск стоит несколько центов с баланса API.</p>`+
   (list.length?list.map(evCard).join(''):(S.ev.ts&&!evBusy?'<div class="empty">Актуальных событий нет. Обнови поиск.</div>':''));
  if(focusEv){const el=document.getElementById('ev-'+focusEv);el&&el.scrollIntoView({block:'start'})}}
 function openEvent(id){focusEv=id;openTab('events')}
@@ -429,7 +428,7 @@ function onPos(p){
    if(lastFix){const d=dist(lastFix,ll);if(d>8&&d<300){S.walked+=d;lastFix=ll}else if(d>=300)lastFix=ll}else lastFix=ll;
    if(!S.rev.some(r=>dist(r,ll)<180)){S.rev.push(ll);if(S.rev.length>4000)S.rev=S.rev.slice(-4000);if(!S.days.includes(today()))S.days.push(today());save();if(!first)toast('Новый квартал открыт')}
   }
-  if(first){setTimeout(autoEvents,6000);map.easeTo({center:ll,zoom:15.5});toast(acc<100?'Нашёл тебя':'Нашёл примерно, уточняю…');hud()}else if(follow&&tab==='map'&&mode==null&&!dragging)map.easeTo({center:ll,duration:600});
+  if(first){map.easeTo({center:ll,zoom:15.5});toast(acc<100?'Нашёл тебя':'Нашёл примерно, уточняю…');hud()}else if(follow&&tab==='map'&&mode==null&&!dragging)map.easeTo({center:ll,duration:600});
   refreshMarkers();drawFog();maybeReroute();
   if(paired()&&Date.now()-lastMePush>60000){lastMePush=Date.now();pushMe()}
 }
@@ -687,7 +686,6 @@ $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button,[data
  if(d.evfind)findEvents(true);
  if(d.evopen){focusEv=null;openTab('events')}
  if(d.evtoggle){S.ev.show=S.ev.show===false;save();refreshMarkers();render();toast(S.ev.show?'События снова на карте':'События скрыты с карты')}
- if(d.evauto){S.ev.auto=S.ev.auto===false;save();render();toast(S.ev.auto?'Буду сам искать события раз в 12 часов':'Автопоиск выключен, ищи кнопкой')}
  if(d.evtake)takeEvent(d.evtake,false);
  if(d.evpair)takeEvent(d.evpair,true);
  if(d.evhide){S.ev.hidden.push(d.evhide);S.ev.hidden=S.ev.hidden.slice(-300);save();refreshMarkers();render()}
