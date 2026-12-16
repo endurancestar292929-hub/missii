@@ -125,6 +125,7 @@ h4{font-size:18px;margin:24px 0 6px;text-transform:uppercase}
 .composer{display:none;gap:8px;padding:8px 18px 0}
 .composer input{flex:1;min-height:48px}
 .composer button{width:52px;border-radius:8px;background:var(--pink);color:#fff;font:600 22px var(--cap)}
+.composer #mic{background:#24304f;display:grid;place-items:center}.composer #mic.rec{background:#e53935;animation:micp 1s ease-in-out infinite}@keyframes micp{50%{box-shadow:0 0 0 8px rgba(229,57,53,.25)}}
 .typing{color:var(--dim);font-size:14px}
 .own{display:inline-flex;align-items:center;gap:4px;font:600 12px var(--cap);letter-spacing:.04em;padding:2px 8px;border-radius:999px;color:#0d1630}
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:4px 0 10px}
@@ -192,7 +193,7 @@ h4{font-size:18px;margin:24px 0 6px;text-transform:uppercase}
 <section id="sheet">
 <div class="sh-head"><h2 id="shTitle">Миссии</h2><button class="x" id="shClose" aria-label="Закрыть">×</button></div>
 <div class="sh-body" id="shBody"></div>
-<form class="composer" id="comp"><input id="inp" placeholder="Напиши Диспетчеру…" autocomplete="off" enterkeyhint="send"><button aria-label="Отправить">›</button></form>
+<form class="composer" id="comp"><input id="inp" placeholder="Напиши или скажи…" autocomplete="off" enterkeyhint="send"><button type="button" id="mic" aria-label="Сказать голосом"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button aria-label="Отправить">›</button></form>
 </section>
 <div id="pass" role="dialog" aria-label="Миссия выполнена"><div><h1>МИССИЯ<br>ВЫПОЛНЕНА</h1><p id="passR"></p><small id="passT"></small><br><br><small>Нажми, чтобы продолжить</small></div></div>
 <div id="toast"></div>
@@ -703,6 +704,7 @@ $('#shBody').addEventListener('click',e=>{const b=e.target.closest('button,[data
  if(d.acc){const o=offers.get(d.acc);if(o){accept(o);offers.delete(d.acc);renderChat()}}
  if(d.accall){for(const id of d.accall.split(',')){const o=offers.get(id);if(o){accept(o);offers.delete(id)}}renderChat()}
  if(d.chip)send(d.chip);
+ if(d.saytog){S.say=!S.say;save();unlockTTS();render();if(S.say)say('Озвучка включена. Диспетчер на связи.');else try{speechSynthesis.cancel()}catch(x){}}
  if(b.parentElement.dataset.g&&d.v){draft[b.parentElement.dataset.g]=d.v;[...b.parentElement.children].forEach(x=>x.classList.toggle('on',x===b))}
  if(d.pick)startMode('pick','Нажми на карту, где будет миссия');
  if(d.here){draft.lon=gpsPos[0];draft.lat=gpsPos[1];const f=nearPOI(gpsPos,80)[0];draft.place=f?f.name:'Моё место';renderForm()}
@@ -757,9 +759,28 @@ function renderChat(){const body=$('#shBody');
   const o=(m.offers||[]).map(id=>{const q=offers.get(id);if(!q)return'';const c=CATS[q.cat]||CATS.skill;
    return`<div class="offer"><h3 style="color:${c.c}"><span class="badge" style="background:${c.c};width:30px;height:30px;flex:none">${icoSvg(q.cat)}</span>${esc(q.title)}</h3><p>${esc(q.desc)}</p><div class="meta">${ownChip(q.owner)}<b>+${q.xp} опыта</b><span>${esc(q.lat!=null?q.place:'Без места')}</span>${q.repeat!=='once'?`<span>${REP[q.repeat]}</span>`:''}</div><div class="row"><button class="btn t" data-acc="${esc(id)}">Принять</button></div></div>`}).join('');
   return`<div class="msg ${m.r==='u'?'u':'b'}">${m.r==='b'?'<span class="w">ДИСПЕТЧЕР</span>':''}${esc(m.t)}${o}${live.length>1?`<div class="row"><button class="btn p" data-accall="${esc(live.join(','))}">Принять все</button></div>`:''}</div>`}).join('')}${busy?'<div class="typing">Диспетчер печатает…</div>':''}</div>
-  ${chips.length?`<div class="chips">${chips.map(t=>`<button data-chip="${t}">${t}</button>`).join('')}</div>`:''}`;
+  <div class="chips"><button data-saytog="1" style="color:${S.say?'#2ecc71':'inherit'}">${S.say?'🔊 Озвучка включена':'🔈 Озвучивать ответы'}</button>${chips.map(t=>`<button data-chip="${t}">${t}</button>`).join('')}</div>`;
  body.scrollTop=body.scrollHeight;
 }
+/* ---------- voice ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,voiceTurn=false;
+function beep(f){try{const a=beep.c||(beep.c=new(window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.04,a.currentTime);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+.12);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.13)}catch(e){}}
+function ruVoice(){try{const v=speechSynthesis.getVoices().filter(v=>/^ru/i.test(v.lang));return v.find(x=>/yuri|юрий|dmitr|pavel/i.test(x.name))||v.find(x=>/enhanced|premium|улучш/i.test(x.name))||v[0]||null}catch(e){return null}}
+function say(t){if(!('speechSynthesis' in window)||!t)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(t).replace(/[★♥•«»]/g,'').slice(0,600));u.lang='ru-RU';const v=ruVoice();if(v)u.voice=v;u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+function unlockTTS(){try{if('speechSynthesis' in window&&!unlockTTS.d){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);unlockTTS.d=1}}catch(e){}}
+function micOff(){$('#mic').classList.remove('rec');$('#inp').placeholder='Напиши или скажи…'}
+function micHint(){micOff();$('#inp').focus();toast('Нажми микрофон на клавиатуре iPhone и говори — это диктовка')}
+$('#mic').addEventListener('click',()=>{unlockTTS();
+ if(rec){try{rec.stop()}catch(e){}return}
+ if(!SR){micHint();return}
+ let r;try{r=new SR()}catch(e){micHint();return}
+ rec=r;r.lang='ru-RU';r.interimResults=true;r.continuous=false;r.maxAlternatives=1;let fin='',bad=false;
+ r.onresult=ev=>{let t='';for(const x of ev.results)t+=x[0].transcript;$('#inp').value=t;if(ev.results[ev.results.length-1].isFinal)fin=t};
+ r.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'||ev.error==='audio-capture'){bad=true;micHint()}};
+ r.onend=()=>{rec=null;micOff();if(bad)return;const t=(fin||$('#inp').value).trim();if(t&&!busy){$('#inp').value='';voiceTurn=true;beep(660);send(t)}};
+ try{r.start();$('#mic').classList.add('rec');beep(880);$('#inp').value='';$('#inp').placeholder='Говори… (ещё раз — стоп)'}catch(e){rec=null;micHint()}
+});
+if('speechSynthesis' in window)try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>{}}catch(e){}
 $('#comp').addEventListener('submit',e=>{e.preventDefault();const v=$('#inp').value.trim();if(v){$('#inp').value='';send(v)}});
 
 const ONB=['Понял. В каком районе Москвы ты живёшь или чаще всего бываешь? Если включишь GPS, я сам увижу, что рядом.','Сколько свободного времени у тебя обычно в будни и в выходные? И чего точно не хочешь в заданиях?'];
@@ -831,6 +852,7 @@ async function send(text){
  const ids=qs.map(q=>{const id=uid();offers.set(id,{...q,id});return id});
  S.chat.push({r:'b',t:reply,offers:ids});if(S.chat.length>50)S.chat=S.chat.slice(-50);
  busy=false;save();if(tab==='chat')renderChat();else $('#cdot').style.display='block';
+ if(S.say)say(reply+(qs.length?(qs.length===1?' Миссия на экране.':' Миссии на экране.'):''));voiceTurn=false;
 }
 
 /* ---------- pair sync (Supabase) ---------- */
